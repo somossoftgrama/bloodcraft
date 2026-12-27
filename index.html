@@ -5,30 +5,51 @@
 <link rel="icon" href="data:,">
 <title>BLOODCRAFT</title>
 <style>
-  html,body{margin:0;height:100%;background:#0b0c10;color:#d8dee9;font:12px/1.4 ui-monospace,monospace;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
-  #wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;box-sizing:border-box}
-  #stage{position:relative;display:flex;align-items:center;justify-content:center;max-width:100%}
-  canvas{image-rendering:pixelated;image-rendering:crisp-edges;width:min(96vw,120vh);aspect-ratio:16/10;background:#000;border:1px solid #2e3440;cursor:crosshair;touch-action:none;display:block}
-  #toast{position:absolute;left:50%;bottom:15%;transform:translateX(-50%);background:rgba(15,18,24,0.82);color:#eceff4;border:1px solid rgba(136,192,208,0.45);padding:3px 10px;border-radius:4px;font-size:12px;letter-spacing:0.5px;pointer-events:none;opacity:0;transition:opacity 0.25s ease-out;white-space:nowrap}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0b0c10;color:#d8dee9;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+  #wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+  #stage{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
+  #cv{width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+
+  /* Crosshair */
+  #crosshair{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);pointer-events:none;z-index:4}
+  #crosshair::before,#crosshair::after{content:"";position:absolute;background:rgba(255,255,255,0.88);box-shadow:0 0 2px rgba(0,0,0,0.85)}
+  #crosshair::before{left:9px;top:2px;width:2px;height:16px}
+  #crosshair::after{left:2px;top:9px;width:16px;height:2px}
+
+  /* Block name toast */
+  #toast{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);background:rgba(15,18,24,0.82);color:#eceff4;border:1px solid rgba(136,192,208,0.45);padding:4px 12px;border-radius:4px;font-size:13px;font-weight:600;letter-spacing:0.6px;pointer-events:none;opacity:0;transition:opacity 0.25s ease-out;white-space:nowrap;z-index:5;text-shadow:0 1px 2px #000}
   #toast.show{opacity:1;transition:none}
-  #bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+
+  /* Minecraft-style 9-slot hotbar */
+  #hotbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:3px;padding:4px;background:rgba(15,18,24,0.78);border:2px solid rgba(76,86,106,0.85);border-radius:4px;box-shadow:0 6px 20px rgba(0,0,0,0.6);pointer-events:auto;z-index:5}
+  .hslot{position:relative;width:44px;height:44px;background:rgba(46,52,64,0.65);border:2px solid rgba(76,86,106,0.75);display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:2px;transition:transform 0.08s ease,border-color 0.08s ease}
+  .hslot.active{border-color:#eceff4;background:rgba(136,192,208,0.28);box-shadow:inset 0 0 0 1px rgba(255,255,255,0.55),0 0 10px rgba(136,192,208,0.45);transform:translateY(-2px)}
+  .hslot canvas{width:32px;height:32px;image-rendering:pixelated;image-rendering:crisp-edges;display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.65))}
+  .hslot .num{position:absolute;left:3px;top:1px;font-size:9px;color:rgba(236,239,244,0.75);text-shadow:0 1px 1px #000;pointer-events:none}
+
+  /* Top-left HUD badge */
+  #hudInfo{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:10px;background:rgba(15,18,24,0.68);border:1px solid rgba(76,86,106,0.6);padding:4px 10px;border-radius:4px;pointer-events:none;z-index:5;backdrop-filter:blur(4px)}
+  #fps{color:#88c0d0;font-weight:700;min-width:56px}
+  #status{color:#a3be8c}
+
+  /* Bottom toolbar */
+  #bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:6px 10px;background:#12151c;border-top:1px solid #2e3440;z-index:6}
   button{background:#1f2430;color:#eceff4;border:1px solid #4c566a;padding:4px 10px;font:12px ui-monospace,monospace;cursor:pointer;border-radius:3px}
   button:hover{background:#2e3440;border-color:#88c0d0}
   #btnDemo{border-color:#5e81ac;color:#88c0d0}
   #btnDemo:hover{background:#252c3a;border-color:#88c0d0;color:#eceff4}
-  #fps{color:#88c0d0;min-width:56px;text-align:center}
-  #status{color:#a3be8c;min-width:110px;text-align:center}
-  #help{color:#81a1c1;text-align:center;font-size:11px}
+  #help{color:#81a1c1;text-align:center;font-size:11px;margin-left:6px}
 
-  #touch{position:fixed;inset:0;pointer-events:none;display:none;align-items:flex-end;justify-content:space-between;padding:12px;box-sizing:border-box;z-index:10;touch-action:none}
+  #touch{position:fixed;inset:0;pointer-events:none;display:none;align-items:flex-end;justify-content:space-between;padding:12px 12px 60px;z-index:10;touch-action:none}
   @media (pointer: coarse){#touch{display:flex}}
   body.touch-on #touch{display:flex}
   body.touch-off #touch{display:none}
   .t-cluster{display:flex;align-items:flex-end;gap:8px;pointer-events:none}
-  .dpad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:4px;pointer-events:none}
+  .dpad{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px);gap:4px;pointer-events:none}
   .tbtn{pointer-events:auto;display:flex;align-items:center;justify-content:center;background:rgba(31,36,48,0.62);color:#eceff4;border:1px solid rgba(136,192,208,0.38);border-radius:6px;font:600 12px ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none}
   .tbtn.active{background:rgba(136,192,208,0.38);border-color:#88c0d0}
-  .dpad .tbtn{width:40px;height:40px;font-size:14px}
+  .dpad .tbtn{width:42px;height:42px;font-size:14px}
   .t-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
   #lookPad{pointer-events:auto;width:116px;height:76px;border-radius:8px;background:rgba(31,36,48,0.42);border:1px dashed rgba(136,192,208,0.38);color:rgba(216,222,233,0.7);display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:1px;touch-action:none}
   .t-acts{display:grid;grid-template-columns:repeat(2,56px);gap:5px;pointer-events:none}
@@ -36,8 +57,11 @@
 </style>
 <div id="wrap">
   <div id="stage">
-    <canvas id="cv" width="320" height="200"></canvas>
+    <canvas id="cv"></canvas>
+    <div id="crosshair"></div>
+    <div id="hudInfo"><span id="fps">-- fps</span><span id="status">Loading...</span></div>
     <div id="toast"></div>
+    <div id="hotbar"></div>
   </div>
   <div id="bar">
     <button id="btnSave">Save</button>
@@ -47,10 +71,8 @@
     <button id="btnTouch">Touch</button>
     <button id="btnDemo">Demo Cam (C)</button>
     <input id="fileIn" type="file" accept=".bcworld" hidden>
-    <span id="fps">-- fps</span>
-    <span id="status">Loading...</span>
+    <span id="help">Click canvas: Pointer Lock | WASD move | Space jump | Shift sneak | F fly | R sprint | T time | C Demo | 1-9/Wheel slot | LMB break | RMB place</span>
   </div>
-  <div id="help">Click canvas for Pointer Lock | WASD move | Space jump | Shift sneak | F fly | R sprint | T time | (C) Demo | 1-9/Wheel slot | LMB break | RMB place</div>
 </div>
 
 <div id="touch">
@@ -79,19 +101,25 @@
 </div>
 
 <script type="module">
-const OUT_OFF=1610944,AUD_OFF=1866944,WORLD_OFF=38080,PX_OFF=16,SIZE=1877024
+const OUT_OFF=1610960,TEX_OFF=1232,AUD_OFF=1866960,WORLD_OFF=38096,PX_OFF=16,MESH_OP_OFF=1877040,MESH_WA_OFF=2925616,MESH_GEN_OFF=144,OP_QUADS_OFF=148,WA_QUADS_OFF=152,HIT_OFF=88,SIZE=3187760
 const PLAYER_BYTES = 64
 const WORLD_BYTES = 786432
 const SAVE_BYTES = 4 + PLAYER_BYTES + WORLD_BYTES
 const STORAGE_KEY = 'bloodcraft_world_v1'
-const SLOT_NAMES = ['Grass', 'Dirt', 'Stone', 'Wood', 'Leaves', 'Sand', 'Cobble', 'Torch', 'Glass']
+const BLK_NAMES = ['', 'Grass', 'Dirt', 'Stone', 'Sand', 'Wood', 'Leaves', 'Water', 'Cobble', 'Torch', 'Snow', 'Glass']
 
 const statusEl = document.getElementById('status')
 const fpsEl = document.getElementById('fps')
 const toastEl = document.getElementById('toast')
 const touchEl = document.getElementById('touch')
+const hotbarEl = document.getElementById('hotbar')
 const cv = document.getElementById('cv')
-const cx = cv.getContext('2d')
+
+const gl = cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })
+if (!gl) {
+  statusEl.textContent = 'WebGL2 unavailable'
+  throw new Error('WebGL2 not supported')
+}
 
 const resp = await fetch('bloodcraft.wasm')
 if (!resp.ok) {
@@ -99,10 +127,681 @@ if (!resp.ok) {
   throw new Error('Failed to load bloodcraft.wasm')
 }
 const wasmBytes = await resp.arrayBuffer()
-const { memory, tick } = (await WebAssembly.instantiate(wasmBytes)).instance.exports
+const exports = (await WebAssembly.instantiate(wasmBytes)).instance.exports
+const memory = exports.memory
+const tickSim = exports.tick_sim || exports.tick
+
 const G = memory.grow(Math.ceil(SIZE / 65536)) * 65536
-const pic = new ImageData(new Uint8ClampedArray(memory.buffer, G + OUT_OFF, 320 * 200 * 4), 320, 200)
+const memU8 = new Uint8Array(memory.buffer)
+const memU32 = new Uint32Array(memory.buffer)
+const memI32 = new Int32Array(memory.buffer)
+const memF32 = new Float32Array(memory.buffer)
 const snd = new Float32Array(memory.buffer, G + AUD_OFF, 2520)
+
+// Field indices in G
+const I_TICK_COUNT = (G + 4) >> 2
+const I_PX = (G + PX_OFF) >> 2
+const I_PY = (G + PX_OFF + 4) >> 2
+const I_PZ = (G + PX_OFF + 8) >> 2
+const I_YAW = (G + PX_OFF + 24) >> 2
+const I_PITCH = (G + PX_OFF + 28) >> 2
+const I_ON_GROUND = (G + PX_OFF + 32) >> 2
+const I_BOB_PHASE = (G + PX_OFF + 48) >> 2
+const I_HAND_SWING = (G + PX_OFF + 52) >> 2
+const B_HOTBAR = G + PX_OFF + 56
+const I_SEL_SLOT = (G + PX_OFF + 68) >> 2
+const I_HIT_VALID = (G + HIT_OFF) >> 2
+const I_HIT_X = (G + HIT_OFF + 4) >> 2
+const I_HIT_Y = (G + HIT_OFF + 8) >> 2
+const I_HIT_Z = (G + HIT_OFF + 12) >> 2
+const I_BREAK_PROG = (G + HIT_OFF + 40) >> 2
+const I_DAY_TIME = (G + MESH_GEN_OFF - 12) >> 2
+const I_LIGHT_DIRTY = (G + MESH_GEN_OFF - 8) >> 2
+const I_MESH_DIRTY = (G + MESH_GEN_OFF - 4) >> 2
+const I_MESH_GEN = (G + MESH_GEN_OFF) >> 2
+const I_OP_QUADS = (G + OP_QUADS_OFF) >> 2
+const I_WA_QUADS = (G + WA_QUADS_OFF) >> 2
+const I_TEX = (G + TEX_OFF) >> 2
+const I_MESH_OP = (G + MESH_OP_OFF) >> 2
+const I_MESH_WA = (G + MESH_WA_OFF) >> 2
+
+// --- WebGL2 helpers ---
+function compileShader(type, src) {
+  const s = gl.createShader(type)
+  gl.shaderSource(s, src)
+  gl.compileShader(s)
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(s)
+    gl.deleteShader(s)
+    throw new Error('Shader compile error:\n' + log)
+  }
+  return s
+}
+
+function createProgram(vsSrc, fsSrc) {
+  const p = gl.createProgram()
+  const vs = compileShader(gl.VERTEX_SHADER, vsSrc)
+  const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc)
+  gl.attachShader(p, vs)
+  gl.attachShader(p, fs)
+  gl.linkProgram(p)
+  gl.deleteShader(vs)
+  gl.deleteShader(fs)
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(p)
+    gl.deleteProgram(p)
+    throw new Error('Program link error:\n' + log)
+  }
+  return p
+}
+
+// Shared GLSL sky & fog functions
+const SKY_GLSL = /* glsl */`
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float hash13(vec3 p3) {
+  p3 = fract(p3 * 0.1031);
+  p3 += dot(p3, p3.zyx + 31.32);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float vnoise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+    mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+vec3 computeSky(vec3 dir, vec3 camPos, vec3 sunDir, float sunH, float timeSec, bool withCelestials) {
+  float day = clamp(sunH * 0.5 + 0.5, 0.0, 1.0);
+  float dusk = clamp(1.0 - abs(sunH) * 3.0, 0.0, 1.0);
+  float t = clamp(dir.y, 0.0, 1.0);
+
+  vec3 dayZen = vec3(64.0, 138.0, 232.0) / 255.0;
+  vec3 dayHor = vec3(162.0, 208.0, 248.0) / 255.0;
+  vec3 nightZen = vec3(8.0, 12.0, 28.0) / 255.0;
+  vec3 nightHor = vec3(20.0, 28.0, 58.0) / 255.0;
+
+  vec3 zen = mix(nightZen, dayZen, day);
+  vec3 hor = mix(nightHor, dayHor, day);
+  hor = mix(hor, vec3(238.0, 132.0, 78.0) / 255.0, dusk * 0.65);
+
+  vec3 col = mix(hor, zen, pow(t, 0.72));
+
+  float rayDotSun = dot(dir, sunDir);
+  if (rayDotSun > 0.85) {
+    float halo = clamp((rayDotSun - 0.85) / 0.146, 0.0, 1.0);
+    col = mix(col, vec3(1.0, 0.82, 0.55), halo * halo * 0.45);
+  } else if (rayDotSun < -0.90) {
+    float mhalo = clamp((-rayDotSun - 0.90) / 0.096, 0.0, 1.0);
+    col = mix(col, vec3(0.55, 0.65, 0.85), mhalo * mhalo * 0.25);
+  }
+
+  if (withCelestials) {
+    if (rayDotSun > 0.9965) {
+      float disc = smoothstep(0.9965, 0.9975, rayDotSun);
+      col = mix(col, vec3(1.0, 0.97, 0.78), disc * 0.95);
+    } else if (rayDotSun < -0.9965) {
+      float disc = smoothstep(0.9965, 0.9975, -rayDotSun);
+      col = mix(col, vec3(0.86, 0.90, 0.98), disc * 0.85);
+    }
+
+    float ambient = clamp((sunH + 0.25) / 1.25, 0.16, 1.0);
+    if (ambient < 0.45 && dir.y > 0.04) {
+      vec3 cell = floor(dir * 160.0);
+      float sh = hash13(cell);
+      if (sh > 0.988) {
+        float nightVis = clamp((0.45 - ambient) / 0.25, 0.0, 1.0);
+        float starFade = smoothstep(0.04, 0.22, dir.y);
+        float twinkle = 0.55 + 0.45 * sin(timeSec * 3.0 + sh * 62.8);
+        col = mix(col, vec3(0.92, 0.95, 1.0), nightVis * starFade * twinkle);
+      }
+    }
+
+    if (dir.y > 0.03 && camPos.y < 68.0) {
+      float tc = (68.0 - camPos.y) / dir.y;
+      vec2 cp = camPos.xz + dir.xz * tc + vec2(timeSec * 0.55, 0.0);
+      float n = vnoise2(cp * 0.045) * 0.68 + vnoise2(cp * 0.095 + vec2(13.7, -7.3)) * 0.32;
+      float dens = clamp((n - 0.52) * 3.8, 0.0, 1.0);
+      if (dens > 0.01) {
+        float hFade = smoothstep(0.03, 0.18, dir.y);
+        vec3 cCol = mix(vec3(0.14, 0.17, 0.30), vec3(0.96, 0.98, 1.0), day);
+        cCol = mix(cCol, vec3(1.0, 0.66, 0.46), dusk * 0.65);
+        col = mix(col, cCol, dens * hFade * 0.78);
+      }
+    }
+  }
+  return col;
+}
+`
+
+// 1. Sky dome program
+const skyProg = createProgram(
+  /* glsl */`#version 300 es
+  out vec2 vNdc;
+  void main() {
+    vec2 p = vec2((gl_VertexID & 1) * 4 - 1, (gl_VertexID >> 1) * 4 - 1);
+    vNdc = p;
+    gl_Position = vec4(p, 0.9999, 1.0);
+  }`,
+  /* glsl */`#version 300 es
+  precision highp float;
+  in vec2 vNdc;
+  uniform mat4 uInvVP;
+  uniform vec3 uCamPos;
+  uniform vec3 uSunDir;
+  uniform float uSunH;
+  uniform float uTime;
+  out vec4 fragColor;
+  ${SKY_GLSL}
+  void main() {
+    vec4 wp = uInvVP * vec4(vNdc, 1.0, 1.0);
+    vec3 dir = normalize(wp.xyz / wp.w - uCamPos);
+    vec3 col = computeSky(dir, uCamPos, uSunDir, uSunH, uTime, true);
+    fragColor = vec4(col, 1.0);
+  }`
+)
+
+// 2. Voxel quad program (opaque + water)
+const voxelProg = createProgram(
+  /* glsl */`#version 300 es
+  layout(location=0) in uvec2 aQuad;
+  uniform mat4 uVP;
+  uniform float uSunAmbient;
+  uniform float uIsWater;
+  uniform float uTime;
+
+  out vec3 vWorldPos;
+  out vec3 vNormal;
+  out vec2 vUV;
+  flat out float vLayer;
+  flat out float vBlk;
+  out float vAO;
+  out float vSky;
+  out float vTorch;
+  out float vDirShade;
+
+  void main() {
+    uint w0 = aQuad.x;
+    uint w1 = aQuad.y;
+
+    float x = float(w0 & 0x7Fu);
+    float y = float((w0 >> 7) & 0x3Fu);
+    float z = float((w0 >> 13) & 0x7Fu);
+    uint face = (w0 >> 20) & 0x7u;
+    uint blk = (w0 >> 23) & 0xFu;
+
+    // Strip order per face so all triangles are CCW when viewed from outside
+    // Faces 0(+Y), 3(-X), 4(+Z): (0,0), (0,1), (1,0), (1,1)
+    // Faces 1(-Y), 2(+X), 5(-Z): (0,0), (1,0), (0,1), (1,1)
+    bool flipStrip = (face == 1u || face == 2u || face == 5u);
+    float u = flipStrip ? float(gl_VertexID & 1) : float((gl_VertexID >> 1) & 1);
+    float v = flipStrip ? float((gl_VertexID >> 1) & 1) : float(gl_VertexID & 1);
+
+    vec3 pos = vec3(x, y, z);
+    vec3 norm = vec3(0.0, 1.0, 0.0);
+    float texFace = 1.0;
+    float dirShade = 1.0;
+
+    if (face == 0u) {
+      pos += vec3(u, 1.0, v);
+      norm = vec3(0.0, 1.0, 0.0);
+      texFace = 0.0;
+      dirShade = 1.0;
+    } else if (face == 1u) {
+      pos += vec3(u, 0.0, v);
+      norm = vec3(0.0, -1.0, 0.0);
+      texFace = 2.0;
+      dirShade = 0.55;
+    } else if (face == 2u) {
+      pos += vec3(1.0, 1.0 - v, u);
+      norm = vec3(1.0, 0.0, 0.0);
+      texFace = 1.0;
+      dirShade = 0.82;
+    } else if (face == 3u) {
+      pos += vec3(0.0, 1.0 - v, u);
+      norm = vec3(-1.0, 0.0, 0.0);
+      texFace = 1.0;
+      dirShade = 0.78;
+    } else if (face == 4u) {
+      pos += vec3(u, 1.0 - v, 1.0);
+      norm = vec3(0.0, 0.0, 1.0);
+      texFace = 1.0;
+      dirShade = 0.72;
+    } else {
+      pos += vec3(u, 1.0 - v, 0.0);
+      norm = vec3(0.0, 0.0, -1.0);
+      texFace = 1.0;
+      dirShade = 0.68;
+    }
+
+    if (uIsWater > 0.5 && face == 0u) {
+      pos.y -= 0.08 + 0.025 * sin(pos.x * 2.2 + pos.z * 1.7 + uTime * 3.0);
+    }
+
+    uint aoIdx = uint(u > 0.5 ? 1 : 0) + uint(v > 0.5 ? 2 : 0);
+    uint aoVal = (w1 >> (aoIdx * 2u)) & 3u;
+    float aoLut[4] = float[4](0.46, 0.66, 0.84, 1.0);
+
+    vAO = aoLut[aoVal];
+    vSky = float((w1 >> 8) & 15u) / 15.0 * uSunAmbient;
+    vTorch = float((w1 >> 12) & 15u) / 14.0;
+    vWorldPos = pos;
+    vNormal = norm;
+    vUV = vec2(u, v);
+    vLayer = float(blk) * 3.0 + texFace;
+    vBlk = float(blk);
+    vDirShade = dirShade;
+
+    gl_Position = uVP * vec4(pos, 1.0);
+  }`,
+  /* glsl */`#version 300 es
+  precision highp float;
+  precision highp sampler2DArray;
+
+  in vec3 vWorldPos;
+  in vec3 vNormal;
+  in vec2 vUV;
+  flat in float vLayer;
+  flat in float vBlk;
+  in float vAO;
+  in float vSky;
+  in float vTorch;
+  in float vDirShade;
+
+  uniform sampler2DArray uTex;
+  uniform vec3 uCamPos;
+  uniform vec3 uSunDir;
+  uniform float uSunH;
+  uniform float uTime;
+  uniform float uIsWater;
+  uniform float uFogStart;
+  uniform float uFogEnd;
+  uniform float uHitValid;
+  uniform vec3 uHitBlock;
+  uniform float uBreakProg;
+
+  out vec4 fragColor;
+  ${SKY_GLSL}
+
+  void main() {
+    vec4 texel = texture(uTex, vec3(vUV, vLayer));
+    if (uIsWater < 0.5 && texel.a < 0.15) discard;
+
+    float lightLevel = clamp(max(vSky, vTorch), 0.14, 1.15);
+    float warm = clamp(vTorch - vSky, 0.0, 1.0);
+    vec3 lit = texel.rgb * vDirShade * vAO * lightLevel;
+    lit += texel.rgb * vec3(1.0, 0.55, 0.18) * warm * 0.48;
+
+    // Torch self-illumination
+    if (abs(vBlk - 9.0) < 0.25) {
+      lit = max(lit, texel.rgb * 1.15);
+    }
+
+    // Progressive mining crack overlay
+    if (uHitValid > 0.5 && uBreakProg > 0.0 && uIsWater < 0.5) {
+      vec3 bc = floor(vWorldPos - vNormal * 0.01);
+      if (all(lessThan(abs(bc - uHitBlock), vec3(0.1)))) {
+        vec2 p = floor(vUV * 16.0);
+        float c1 = abs(p.x - p.y);
+        float c2 = abs(p.x + p.y - 15.0);
+        float distC = max(abs(p.x - 7.5), abs(p.y - 7.5));
+        float thresh = uBreakProg * 1.25;
+        if ((c1 < 0.6 || c2 < 0.6 || (p.x == 7.0 && p.y > 3.0)) && distC < thresh) {
+          lit *= 0.28;
+        }
+      }
+    }
+
+    float alpha = (uIsWater > 0.5) ? 0.78 : texel.a;
+    if (uIsWater > 0.5) {
+      float rip = sin(vWorldPos.x * 5.2 + vWorldPos.z * 3.7 + uTime * 4.5) +
+                  cos(vWorldPos.z * 5.8 - vWorldPos.x * 2.9 + uTime * 5.4);
+      float crest = clamp((rip - 0.85) * 0.14, 0.0, 0.20);
+      lit += vec3(crest * 0.9, crest, crest * 1.15) * lightLevel;
+
+      vec3 viewDir = normalize(uCamPos - vWorldPos);
+      float fres = clamp(0.18 + 0.68 * pow(1.0 - max(dot(viewDir, vNormal), 0.0), 3.0), 0.18, 0.85);
+      vec3 reflDir = reflect(-viewDir, normalize(vNormal + vec3(sin(vWorldPos.x * 3.0 + uTime * 3.0) * 0.04, 0.0, cos(vWorldPos.z * 3.0 + uTime * 3.5) * 0.04)));
+      vec3 skyRefl = computeSky(normalize(reflDir), vWorldPos, uSunDir, uSunH, uTime, false);
+      lit = mix(lit, skyRefl, fres * 0.65);
+    }
+
+    float dist = length(vWorldPos - uCamPos);
+    float fogF = smoothstep(uFogStart, uFogEnd, dist);
+    if (fogF > 0.001) {
+      vec3 fogDir = normalize(vec3(vWorldPos.x - uCamPos.x, 0.0, vWorldPos.z - uCamPos.z));
+      vec3 fogCol = computeSky(fogDir, uCamPos, uSunDir, uSunH, uTime, false);
+      lit = mix(lit, fogCol, fogF);
+    }
+
+    fragColor = vec4(lit, alpha);
+  }`
+)
+
+// 3. Infinite Ocean Plane (beyond 0..128 at y = 16.0)
+const oceanProg = createProgram(
+  /* glsl */`#version 300 es
+  layout(location=0) in vec2 aPos;
+  uniform mat4 uVP;
+  uniform vec3 uCamPos;
+  out vec3 vWorldPos;
+  void main() {
+    vec3 wp = vec3(uCamPos.x + aPos.x * 320.0, 16.0, uCamPos.z + aPos.y * 320.0);
+    vWorldPos = wp;
+    gl_Position = uVP * vec4(wp, 1.0);
+  }`,
+  /* glsl */`#version 300 es
+  precision highp float;
+  in vec3 vWorldPos;
+  uniform vec3 uCamPos;
+  uniform vec3 uSunDir;
+  uniform float uSunH;
+  uniform float uSunAmbient;
+  uniform float uTime;
+  uniform float uFogStart;
+  uniform float uFogEnd;
+  out vec4 fragColor;
+  ${SKY_GLSL}
+  void main() {
+    if (vWorldPos.x >= 0.0 && vWorldPos.x <= 128.0 && vWorldPos.z >= 0.0 && vWorldPos.z <= 128.0) {
+      discard;
+    }
+    float phase = uTime * 4.2;
+    float rip = sin(vWorldPos.x * 0.85 + vWorldPos.z * 0.45 + phase) +
+                cos(vWorldPos.z * 0.95 - vWorldPos.x * 0.55 + phase * 1.15) +
+                sin(vWorldPos.x * 3.1 - vWorldPos.z * 2.3 + phase * 1.4) * 0.35;
+    float crest = clamp((rip - 0.7) * 0.07, -0.04, 0.12);
+    vec3 seaCol = (vec3(22.0, 78.0, 158.0) / 255.0 + vec3(crest * 0.6, crest * 0.9, crest * 1.1)) * uSunAmbient;
+
+    vec3 wNorm = normalize(vec3(
+      sin(vWorldPos.x * 1.2 + phase) * 0.055,
+      1.0,
+      cos(vWorldPos.z * 1.3 + phase * 1.15) * 0.055
+    ));
+    vec3 viewDir = normalize(uCamPos - vWorldPos);
+    vec3 reflDir = reflect(-viewDir, wNorm);
+    reflDir.y = abs(reflDir.y) + 0.02;
+    vec3 skyRefl = computeSky(normalize(reflDir), vWorldPos, uSunDir, uSunH, uTime, true);
+
+    float fres = clamp(0.22 + 0.65 * pow(1.0 - max(dot(viewDir, wNorm), 0.0), 2.5), 0.20, 0.88);
+    vec3 col = mix(seaCol, skyRefl, fres);
+
+    float dist = length(vWorldPos - uCamPos);
+    float fogF = smoothstep(uFogStart, uFogEnd, dist);
+    vec3 fogDir = normalize(vec3(vWorldPos.x - uCamPos.x, 0.0, vWorldPos.z - uCamPos.z));
+    vec3 fogCol = computeSky(fogDir, uCamPos, uSunDir, uSunH, uTime, false);
+    col = mix(col, fogCol, fogF);
+
+    fragColor = vec4(col, 1.0);
+  }`
+)
+
+// 4. Target block wireframe highlight
+const lineProg = createProgram(
+  /* glsl */`#version 300 es
+  layout(location=0) in vec3 aPos;
+  uniform mat4 uVP;
+  uniform vec3 uOffset;
+  void main() {
+    gl_Position = uVP * vec4(aPos + uOffset, 1.0);
+  }`,
+  /* glsl */`#version 300 es
+  precision highp float;
+  out vec4 fragColor;
+  void main() {
+    fragColor = vec4(0.06, 0.08, 0.12, 0.92);
+  }`
+)
+
+// 5. First-person 3D held block
+const heldProg = createProgram(
+  /* glsl */`#version 300 es
+  layout(location=0) in vec3 aPos;
+  layout(location=1) in vec3 aNorm;
+  layout(location=2) in vec2 aUV;
+  layout(location=3) in float aFaceType;
+  uniform mat4 uMVP;
+  uniform float uBlk;
+  out vec2 vUV;
+  flat out float vLayer;
+  out float vShade;
+  void main() {
+    vUV = aUV;
+    vLayer = uBlk * 3.0 + aFaceType;
+    vShade = aNorm.y > 0.5 ? 1.0 : (abs(aNorm.x) > 0.5 ? 0.82 : 0.72);
+    gl_Position = uMVP * vec4(aPos, 1.0);
+  }`,
+  /* glsl */`#version 300 es
+  precision highp float;
+  precision highp sampler2DArray;
+  in vec2 vUV;
+  flat in float vLayer;
+  in float vShade;
+  uniform sampler2DArray uTex;
+  uniform float uSunAmbient;
+  out vec4 fragColor;
+  void main() {
+    vec4 texel = texture(uTex, vec3(vUV, vLayer));
+    if (texel.a < 0.1) discard;
+    fragColor = vec4(texel.rgb * vShade * max(uSunAmbient, 0.35), texel.a);
+  }`
+)
+
+// --- VAOs & Buffers ---
+const emptyVAO = gl.createVertexArray()
+
+// Opaque & Water VAOs
+const opVAO = gl.createVertexArray()
+const opVBO = gl.createBuffer()
+gl.bindVertexArray(opVAO)
+gl.bindBuffer(gl.ARRAY_BUFFER, opVBO)
+gl.enableVertexAttribArray(0)
+gl.vertexAttribIPointer(0, 2, gl.UNSIGNED_INT, 8, 0)
+gl.vertexAttribDivisor(0, 1)
+
+const waVAO = gl.createVertexArray()
+const waVBO = gl.createBuffer()
+gl.bindVertexArray(waVAO)
+gl.bindBuffer(gl.ARRAY_BUFFER, waVBO)
+gl.enableVertexAttribArray(0)
+gl.vertexAttribIPointer(0, 2, gl.UNSIGNED_INT, 8, 0)
+gl.vertexAttribDivisor(0, 1)
+
+// Ocean VAO
+const oceanVAO = gl.createVertexArray()
+const oceanVBO = gl.createBuffer()
+gl.bindVertexArray(oceanVAO)
+gl.bindBuffer(gl.ARRAY_BUFFER, oceanVBO)
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+gl.enableVertexAttribArray(0)
+gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
+
+// Wireframe highlight box VAO
+const e0 = -0.004, e1 = 1.004
+const boxVerts = new Float32Array([
+  e0,e0,e0, e1,e0,e0,  e1,e0,e0, e1,e0,e1,  e1,e0,e1, e0,e0,e1,  e0,e0,e1, e0,e0,e0,
+  e0,e1,e0, e1,e1,e0,  e1,e1,e0, e1,e1,e1,  e1,e1,e1, e0,e1,e1,  e0,e1,e1, e0,e1,e0,
+  e0,e0,e0, e0,e1,e0,  e1,e0,e0, e1,e1,e0,  e1,e0,e1, e1,e1,e1,  e0,e0,e1, e0,e1,e1,
+])
+const lineVAO = gl.createVertexArray()
+const lineVBO = gl.createBuffer()
+gl.bindVertexArray(lineVAO)
+gl.bindBuffer(gl.ARRAY_BUFFER, lineVBO)
+gl.bufferData(gl.ARRAY_BUFFER, boxVerts, gl.STATIC_DRAW)
+gl.enableVertexAttribArray(0)
+gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0)
+
+// Held block cube VAO (pos3, norm3, uv2, faceType1 = 9 floats/vert)
+const heldVerts = new Float32Array([
+  // +Y (top, faceType=0)
+  0,1,0, 0,1,0, 0,0, 0,  0,1,1, 0,1,0, 0,1, 0,  1,1,1, 0,1,0, 1,1, 0,
+  0,1,0, 0,1,0, 0,0, 0,  1,1,1, 0,1,0, 1,1, 0,  1,1,0, 0,1,0, 1,0, 0,
+  // -Y (bot, faceType=2)
+  0,0,0, 0,-1,0, 0,0, 2, 1,0,0, 0,-1,0, 1,0, 2, 1,0,1, 0,-1,0, 1,1, 2,
+  0,0,0, 0,-1,0, 0,0, 2, 1,0,1, 0,-1,0, 1,1, 2, 0,0,1, 0,-1,0, 0,1, 2,
+  // +X (side, faceType=1)
+  1,1,0, 1,0,0, 0,0, 1,  1,1,1, 1,0,0, 1,0, 1,  1,0,1, 1,0,0, 1,1, 1,
+  1,1,0, 1,0,0, 0,0, 1,  1,0,1, 1,0,0, 1,1, 1,  1,0,0, 1,0,0, 0,1, 1,
+  // -X (side, faceType=1)
+  0,1,0, -1,0,0, 0,0, 1, 0,0,0, -1,0,0, 0,1, 1, 0,0,1, -1,0,0, 1,1, 1,
+  0,1,0, -1,0,0, 0,0, 1, 0,0,1, -1,0,0, 1,1, 1, 0,1,1, -1,0,0, 1,0, 1,
+  // +Z (side, faceType=1)
+  0,1,1, 0,0,1, 0,0, 1,  0,0,1, 0,0,1, 0,1, 1,  1,0,1, 0,0,1, 1,1, 1,
+  0,1,1, 0,0,1, 0,0, 1,  1,0,1, 0,0,1, 1,1, 1,  1,1,1, 0,0,1, 1,0, 1,
+  // -Z (side, faceType=1)
+  0,1,0, 0,0,-1, 0,0, 1, 1,1,0, 0,0,-1, 1,0, 1, 1,0,0, 0,0,-1, 1,1, 1,
+  0,1,0, 0,0,-1, 0,0, 1, 1,0,0, 0,0,-1, 1,1, 1, 0,0,0, 0,0,-1, 0,1, 1,
+])
+const heldVAO = gl.createVertexArray()
+const heldVBO = gl.createBuffer()
+gl.bindVertexArray(heldVAO)
+gl.bindBuffer(gl.ARRAY_BUFFER, heldVBO)
+gl.bufferData(gl.ARRAY_BUFFER, heldVerts, gl.STATIC_DRAW)
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0)
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12)
+gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 36, 24)
+gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 36, 32)
+gl.bindVertexArray(null)
+
+// Texture array (36 layers of 16x16 RGBA8)
+const texArray = gl.createTexture()
+gl.bindTexture(gl.TEXTURE_2D_ARRAY, texArray)
+gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+
+let texUploaded = false
+const texRGBA = new Uint8Array(9216 * 4)
+
+function uploadTexturesAndBuildHotbar() {
+  for (let i = 0; i < 9216; i++) {
+    const c = memU32[I_TEX + i]
+    const j = i * 4
+    texRGBA[j] = (c >>> 24) & 255
+    texRGBA[j + 1] = (c >>> 16) & 255
+    texRGBA[j + 2] = (c >>> 8) & 255
+    texRGBA[j + 3] = c & 255
+  }
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, texArray)
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 16, 16, 36, 0, gl.RGBA, gl.UNSIGNED_BYTE, texRGBA)
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
+  texUploaded = true
+  buildHotbarUI()
+}
+
+const slotEls = []
+function buildHotbarUI() {
+  hotbarEl.innerHTML = ''
+  slotEls.length = 0
+  for (let s = 0; s < 9; s++) {
+    const blk = memU8[B_HOTBAR + s]
+    const slotDiv = document.createElement('div')
+    slotDiv.className = 'hslot' + (s === curSlot ? ' active' : '')
+    const num = document.createElement('span')
+    num.className = 'num'
+    num.textContent = String(s + 1)
+    const icon = document.createElement('canvas')
+    icon.width = 16
+    icon.height = 16
+    const ictx = icon.getContext('2d')
+    const img = ictx.createImageData(16, 16)
+    // Use side face (face=1) for blocks, or top face (face=0) for grass/snow
+    const face = (blk === 1 || blk === 10) ? 1 : 0
+    const base = (blk * 3 + face) * 256 * 4
+    img.data.set(texRGBA.subarray(base, base + 1024))
+    ictx.putImageData(img, 0, 0)
+    slotDiv.appendChild(num)
+    slotDiv.appendChild(icon)
+    slotDiv.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      selectSlot(s)
+    })
+    hotbarEl.appendChild(slotDiv)
+    slotEls.push(slotDiv)
+  }
+}
+
+function updateHotbarActive(slot) {
+  for (let i = 0; i < slotEls.length; i++) {
+    slotEls[i].classList.toggle('active', i === slot)
+  }
+}
+
+// --- Matrix math (column-major Float32Array) ---
+function mat4Mul(a, b, out) {
+  for (let c = 0; c < 4; c++) {
+    const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3]
+    out[c * 4]     = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3
+    out[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3
+    out[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
+    out[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
+  }
+}
+
+function mat4Perspective(fovY, aspect, near, far, out) {
+  const f = 1.0 / Math.tan(fovY * 0.5)
+  const nf = 1.0 / (near - far)
+  out.fill(0)
+  out[0] = f / aspect
+  out[5] = f
+  out[10] = (far + near) * nf
+  out[11] = -1
+  out[14] = 2 * far * near * nf
+}
+
+function mat4Invert(m, out) {
+  const m00=m[0],m01=m[1],m02=m[2],m03=m[3],m10=m[4],m11=m[5],m12=m[6],m13=m[7]
+  const m20=m[8],m21=m[9],m22=m[10],m23=m[11],m30=m[12],m31=m[13],m32=m[14],m33=m[15]
+  const b00=m00*m11-m01*m10, b01=m00*m12-m02*m10, b02=m00*m13-m03*m10
+  const b03=m01*m12-m02*m11, b04=m01*m13-m03*m11, b05=m02*m13-m03*m12
+  const b06=m20*m31-m21*m30, b07=m20*m32-m22*m30, b08=m20*m33-m23*m30
+  const b09=m21*m32-m22*m31, b10=m21*m33-m23*m31, b11=m22*m33-m23*m32
+  let det = b00*b11 - b01*b10 + b02*b09 + b03*b08 - b04*b07 + b05*b06
+  if (!det) return false
+  det = 1.0 / det
+  out[0]=(m11*b11-m12*b10+m13*b09)*det; out[1]=(m02*b10-m01*b11-m03*b09)*det
+  out[2]=(m31*b05-m32*b04+m33*b03)*det; out[3]=(m22*b04-m21*b05-m23*b03)*det
+  out[4]=(m12*b08-m10*b11-m13*b07)*det; out[5]=(m00*b11-m02*b08+m03*b07)*det
+  out[6]=(m32*b02-m30*b05-m33*b01)*det; out[7]=(m20*b05-m22*b02+m23*b01)*det
+  out[8]=(m10*b10-m11*b08+m13*b06)*det; out[9]=(m01*b08-m00*b10-m03*b06)*det
+  out[10]=(m30*b04-m31*b02+m33*b00)*det; out[11]=(m21*b02-m20*b04-m23*b00)*det
+  out[12]=(m11*b07-m10*b09-m12*b06)*det; out[13]=(m00*b09-m01*b07+m02*b06)*det
+  out[14]=(m31*b01-m30*b03-m32*b00)*det; out[15]=(m20*b03-m21*b01+m22*b00)*det
+  return true
+}
+
+const viewM = new Float32Array(16)
+const projM = new Float32Array(16)
+const vpM = new Float32Array(16)
+const invVpM = new Float32Array(16)
+const heldModelM = new Float32Array(16)
+const heldProjM = new Float32Array(16)
+const heldMvpM = new Float32Array(16)
+
+// --- Resize to native devicePixelRatio ---
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1
+  const w = Math.max(1, Math.floor(cv.clientWidth * dpr))
+  const h = Math.max(1, Math.floor(cv.clientHeight * dpr))
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w
+    cv.height = h
+    gl.viewport(0, 0, w, h)
+  }
+}
+new ResizeObserver(resizeCanvas).observe(cv)
+resizeCanvas()
 
 // Key bitmask matching types.blood
 const K = {
@@ -131,18 +830,23 @@ let curSlot = 0
 let pendingSlot = 0
 let nextAudio = 0
 let toastTimer = 0
+let lastMeshGen = 0xffffffff
+let opCount = 0
+let waCount = 0
 
 function showToast(name) {
   toastEl.textContent = name
   toastEl.classList.add('show')
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 850)
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 900)
 }
 
 function selectSlot(idx) {
   curSlot = ((idx % 9) + 9) % 9
   pendingSlot = curSlot + 1
-  showToast(SLOT_NAMES[curSlot])
+  updateHotbarActive(curSlot)
+  const blk = texUploaded ? memU8[B_HOTBAR + curSlot] : curSlot + 1
+  showToast(BLK_NAMES[blk] || 'Block')
 }
 
 function press(id, mask) {
@@ -234,18 +938,18 @@ cv.addEventListener('wheel', (e) => {
   selectSlot(curSlot + (e.deltaY > 0 ? 1 : -1))
 }, { passive: false })
 
-// Touch buttons
 for (const btn of touchEl.querySelectorAll('[data-mask]')) {
   const mask = Number(btn.dataset.mask)
-  const release = (e) => {
-    touchMasks.delete(e.pointerId)
+  const release = () => {
+    touchMasks.delete(btn.dataset.pid)
     btn.classList.remove('active')
   }
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault()
     if (ac.state === 'suspended') ac.resume()
     btn.setPointerCapture?.(e.pointerId)
-    touchMasks.set(e.pointerId, mask)
+    btn.dataset.pid = String(e.pointerId)
+    touchMasks.set(String(e.pointerId), mask)
     tap |= mask
     btn.classList.add('active')
   })
@@ -273,9 +977,8 @@ document.getElementById('btnDemo').onclick = () => {
 function packWorld() {
   const buf = new Uint8Array(SAVE_BYTES)
   buf[0] = 66; buf[1] = 67; buf[2] = 87; buf[3] = 49 // "BCW1"
-  const mem = new Uint8Array(memory.buffer)
-  buf.set(mem.subarray(G + PX_OFF, G + PX_OFF + PLAYER_BYTES), 4)
-  buf.set(mem.subarray(G + WORLD_OFF, G + WORLD_OFF + WORLD_BYTES), 4 + PLAYER_BYTES)
+  buf.set(memU8.subarray(G + PX_OFF, G + PX_OFF + PLAYER_BYTES), 4)
+  buf.set(memU8.subarray(G + WORLD_OFF, G + WORLD_OFF + WORLD_BYTES), 4 + PLAYER_BYTES)
   return buf
 }
 
@@ -283,9 +986,10 @@ function unpackWorld(buf) {
   if (buf.length !== SAVE_BYTES || buf[0] !== 66 || buf[1] !== 67 || buf[2] !== 87 || buf[3] !== 49) {
     throw new Error('Invalid .bcworld data')
   }
-  const mem = new Uint8Array(memory.buffer)
-  mem.set(buf.subarray(4, 4 + PLAYER_BYTES), G + PX_OFF)
-  mem.set(buf.subarray(4 + PLAYER_BYTES, SAVE_BYTES), G + WORLD_OFF)
+  memU8.set(buf.subarray(4, 4 + PLAYER_BYTES), G + PX_OFF)
+  memU8.set(buf.subarray(4 + PLAYER_BYTES, SAVE_BYTES), G + WORLD_OFF)
+  memU32[I_LIGHT_DIRTY] = 1
+  memU32[I_MESH_DIRTY] = 1
 }
 
 document.getElementById('btnSave').onclick = () => {
@@ -332,6 +1036,204 @@ fileIn.onchange = async () => {
   fileIn.value = ''
 }
 
+function renderScene(nowSec) {
+  resizeCanvas()
+  const w = cv.width, h = cv.height
+  const aspect = w / Math.max(1, h)
+
+  // Upload mesh buffers ONLY when mesh_gen changes
+  const meshGen = memU32[I_MESH_GEN]
+  if (meshGen !== lastMeshGen) {
+    lastMeshGen = meshGen
+    opCount = memU32[I_OP_QUADS]
+    waCount = memU32[I_WA_QUADS]
+    if (opCount > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, opVBO)
+      gl.bufferData(gl.ARRAY_BUFFER, memU32.subarray(I_MESH_OP, I_MESH_OP + opCount * 2), gl.DYNAMIC_DRAW)
+    }
+    if (waCount > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, waVBO)
+      gl.bufferData(gl.ARRAY_BUFFER, memU32.subarray(I_MESH_WA, I_MESH_WA + waCount * 2), gl.DYNAMIC_DRAW)
+    }
+  }
+
+  // Camera state from WASM
+  const onGround = memU32[I_ON_GROUND] !== 0
+  const bobPhase = memF32[I_BOB_PHASE]
+  const bob = onGround ? Math.sin(bobPhase) * 0.045 : 0.0
+  const camX = memF32[I_PX]
+  const camY = memF32[I_PY] + 1.62 + bob
+  const camZ = memF32[I_PZ]
+
+  const yaw = memF32[I_YAW]
+  const pitch = memF32[I_PITCH]
+  const cy = Math.cos(yaw), sy = Math.sin(yaw)
+  const cp = Math.cos(pitch), sp = Math.sin(pitch)
+
+  const fx = sy * cp, fy = sp, fz = cy * cp
+  const rx = cy, ry = 0, rz = -sy
+  const ux = -sy * sp, uy = cp, uz = -cy * sp
+
+  viewM[0] = rx;  viewM[1] = ux;  viewM[2] = -fx; viewM[3] = 0
+  viewM[4] = ry;  viewM[5] = uy;  viewM[6] = -fy; viewM[7] = 0
+  viewM[8] = rz;  viewM[9] = uz;  viewM[10] = -fz; viewM[11] = 0
+  viewM[12] = -(rx * camX + ry * camY + rz * camZ)
+  viewM[13] = -(ux * camX + uy * camY + uz * camZ)
+  viewM[14] = (fx * camX + fy * camY + fz * camZ)
+  viewM[15] = 1
+
+  mat4Perspective(1.18, aspect, 0.08, 420.0, projM)
+  mat4Mul(projM, viewM, vpM)
+  mat4Invert(vpM, invVpM)
+
+  const dayTime = memF32[I_DAY_TIME]
+  const sunAngle = dayTime * Math.PI * 2.0
+  const sunX = Math.cos(sunAngle), sunY = Math.sin(sunAngle), sunZ = 0.2
+  const sunLen = Math.hypot(sunX, sunY, sunZ)
+  const sxn = sunX / sunLen, syn = sunY / sunLen, szn = sunZ / sunLen
+  const sunAmbient = Math.min(1.0, Math.max(0.16, (sunY + 0.25) / 1.25))
+
+  gl.clear(gl.DEPTH_BUFFER_BIT)
+
+  // 1. Sky Dome
+  gl.disable(gl.DEPTH_TEST)
+  gl.disable(gl.CULL_FACE)
+  gl.disable(gl.BLEND)
+  gl.useProgram(skyProg)
+  gl.uniformMatrix4fv(gl.getUniformLocation(skyProg, 'uInvVP'), false, invVpM)
+  gl.uniform3f(gl.getUniformLocation(skyProg, 'uCamPos'), camX, camY, camZ)
+  gl.uniform3f(gl.getUniformLocation(skyProg, 'uSunDir'), sxn, syn, szn)
+  gl.uniform1f(gl.getUniformLocation(skyProg, 'uSunH'), sunY)
+  gl.uniform1f(gl.getUniformLocation(skyProg, 'uTime'), nowSec)
+  gl.bindVertexArray(emptyVAO)
+  gl.drawArrays(gl.TRIANGLES, 0, 3)
+
+  gl.enable(gl.DEPTH_TEST)
+  gl.depthFunc(gl.LEQUAL)
+
+  // 2. Infinite Animated Ocean Plane (beyond 0..128)
+  gl.useProgram(oceanProg)
+  gl.uniformMatrix4fv(gl.getUniformLocation(oceanProg, 'uVP'), false, vpM)
+  gl.uniform3f(gl.getUniformLocation(oceanProg, 'uCamPos'), camX, camY, camZ)
+  gl.uniform3f(gl.getUniformLocation(oceanProg, 'uSunDir'), sxn, syn, szn)
+  gl.uniform1f(gl.getUniformLocation(oceanProg, 'uSunH'), sunY)
+  gl.uniform1f(gl.getUniformLocation(oceanProg, 'uSunAmbient'), sunAmbient)
+  gl.uniform1f(gl.getUniformLocation(oceanProg, 'uTime'), nowSec)
+  gl.uniform1f(gl.getUniformLocation(oceanProg, 'uFogStart'), 75.0)
+  gl.uniform1f(gl.getUniformLocation(oceanProg, 'uFogEnd'), 190.0)
+  gl.bindVertexArray(oceanVAO)
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+  const hitValid = memU32[I_HIT_VALID] ? 1.0 : 0.0
+  const hitX = memI32[I_HIT_X], hitY = memI32[I_HIT_Y], hitZ = memI32[I_HIT_Z]
+  const breakProg = memU32[I_BREAK_PROG]
+
+  // 3. Opaque Voxel Quads
+  if (opCount > 0) {
+    gl.enable(gl.CULL_FACE)
+    gl.cullFace(gl.BACK)
+    gl.useProgram(voxelProg)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texArray)
+    gl.uniform1i(gl.getUniformLocation(voxelProg, 'uTex'), 0)
+    gl.uniformMatrix4fv(gl.getUniformLocation(voxelProg, 'uVP'), false, vpM)
+    gl.uniform3f(gl.getUniformLocation(voxelProg, 'uCamPos'), camX, camY, camZ)
+    gl.uniform3f(gl.getUniformLocation(voxelProg, 'uSunDir'), sxn, syn, szn)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uSunH'), sunY)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uSunAmbient'), sunAmbient)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uTime'), nowSec)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uIsWater'), 0.0)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uFogStart'), 75.0)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uFogEnd'), 190.0)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uHitValid'), hitValid)
+    gl.uniform3f(gl.getUniformLocation(voxelProg, 'uHitBlock'), hitX, hitY, hitZ)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uBreakProg'), breakProg)
+    gl.bindVertexArray(opVAO)
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, opCount)
+  }
+
+  // 4. Water Voxel Quads (alpha-blended)
+  if (waCount > 0) {
+    gl.disable(gl.CULL_FACE)
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    gl.depthMask(false)
+    gl.useProgram(voxelProg)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uIsWater'), 1.0)
+    gl.uniform1f(gl.getUniformLocation(voxelProg, 'uHitValid'), 0.0)
+    gl.bindVertexArray(waVAO)
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, waCount)
+    gl.depthMask(true)
+    gl.disable(gl.BLEND)
+  }
+
+  // 5. Target Block Wireframe Highlight
+  if (hitValid > 0.5) {
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    gl.useProgram(lineProg)
+    gl.uniformMatrix4fv(gl.getUniformLocation(lineProg, 'uVP'), false, vpM)
+    gl.uniform3f(gl.getUniformLocation(lineProg, 'uOffset'), hitX, hitY, hitZ)
+    gl.bindVertexArray(lineVAO)
+    gl.drawArrays(gl.LINES, 0, 24)
+    gl.disable(gl.BLEND)
+  }
+
+  // 6. First-Person 3D Held Block (bottom-right)
+  const activeSlot = memU32[I_SEL_SLOT]
+  if (activeSlot !== curSlot && activeSlot < 9) {
+    curSlot = activeSlot
+    updateHotbarActive(curSlot)
+  }
+  const heldBlk = memU8[B_HOTBAR + activeSlot]
+  if (heldBlk > 0) {
+    gl.clear(gl.DEPTH_BUFFER_BIT)
+    gl.enable(gl.CULL_FACE)
+    gl.cullFace(gl.BACK)
+    const swing = memF32[I_HAND_SWING]
+    const swSin = Math.sin(swing * Math.PI)
+    const walkBobX = onGround ? Math.cos(bobPhase) * 0.035 : 0.0
+    const walkBobY = onGround ? Math.abs(Math.sin(bobPhase)) * 0.04 : 0.0
+
+    // Model transform in view space: translate to bottom-right, rotate, scale
+    const ryAngle = -0.55 - swSin * 0.45
+    const rxAngle = 0.22 + swSin * 0.75
+    const crY = Math.cos(ryAngle), srY = Math.sin(ryAngle)
+    const crX = Math.cos(rxAngle), srX = Math.sin(rxAngle)
+    const sc = 0.36
+
+    // R = Ry * Rx * scale, centered at (-0.5,-0.5,-0.5)
+    const r00 = crY * sc,       r01 = srY * srX * sc, r02 = srY * crX * sc
+    const r10 = 0,              r11 = crX * sc,       r12 = -srX * sc
+    const r20 = -srY * sc,      r21 = crY * srX * sc, r22 = crY * crX * sc
+
+    const tx = 0.68 + walkBobX - swSin * 0.18
+    const ty = -0.52 - walkBobY + swSin * 0.14
+    const tz = -1.15 - swSin * 0.16
+
+    heldModelM[0]=r00; heldModelM[1]=r10; heldModelM[2]=r20; heldModelM[3]=0
+    heldModelM[4]=r01; heldModelM[5]=r11; heldModelM[6]=r21; heldModelM[7]=0
+    heldModelM[8]=r02; heldModelM[9]=r12; heldModelM[10]=r22; heldModelM[11]=0
+    heldModelM[12]=tx - 0.5*(r00+r01+r02)
+    heldModelM[13]=ty - 0.5*(r10+r11+r12)
+    heldModelM[14]=tz - 0.5*(r20+r21+r22)
+    heldModelM[15]=1
+
+    mat4Perspective(0.95, aspect, 0.05, 10.0, heldProjM)
+    mat4Mul(heldProjM, heldModelM, heldMvpM)
+
+    gl.useProgram(heldProg)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texArray)
+    gl.uniform1i(gl.getUniformLocation(heldProg, 'uTex'), 0)
+    gl.uniformMatrix4fv(gl.getUniformLocation(heldProg, 'uMVP'), false, heldMvpM)
+    gl.uniform1f(gl.getUniformLocation(heldProg, 'uBlk'), heldBlk)
+    gl.uniform1f(gl.getUniformLocation(heldProg, 'uSunAmbient'), sunAmbient)
+    gl.bindVertexArray(heldVAO)
+    gl.drawArrays(gl.TRIANGLES, 0, 36)
+  }
+}
+
 statusEl.textContent = 'Ready'
 let prevTime = performance.now()
 let owed = 0
@@ -342,17 +1244,21 @@ function loop(now) {
   const dt = Math.min(now - prevTime, 50)
   owed = Math.min(owed + dt * 0.035, 1.5)
   prevTime = now
+
   if (owed >= 1) {
     owed = Math.max(0, owed - 1)
     let keys = tap
     if (demoPulse) { keys |= 2048; demoPulse = 0 }
     for (const v of down.values()) keys |= v
     for (const v of touchMasks.values()) keys |= v
-    tick(G, keys, dyaw, dpitch, pendingSlot)
+    tickSim(G, keys, dyaw, dpitch, pendingSlot)
     tap = 0
     dyaw = 0
     dpitch = 0
     pendingSlot = 0
+
+    if (!texUploaded) uploadTexturesAndBuildHotbar()
+
     if (ac.state === 'running') {
       const buf = ac.createBuffer(2, 1260, 44100)
       const l = buf.getChannelData(0)
@@ -369,14 +1275,19 @@ function loop(now) {
       src.start(nextAudio)
       nextAudio += 1 / 35
     }
-    cx.putImageData(pic, 0, 0)
-    fpsFrames += 1
-    if (now - fpsLast >= 500) {
-      fpsEl.textContent = Math.round((fpsFrames * 1000) / (now - fpsLast)) + ' fps'
-      fpsFrames = 0
-      fpsLast = now
-    }
   }
+
+  if (texUploaded) {
+    renderScene(now * 0.001)
+  }
+
+  fpsFrames += 1
+  if (now - fpsLast >= 500) {
+    fpsEl.textContent = Math.round((fpsFrames * 1000) / (now - fpsLast)) + ' fps'
+    fpsFrames = 0
+    fpsLast = now
+  }
+
   requestAnimationFrame(loop)
 }
 

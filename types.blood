@@ -102,6 +102,10 @@ pub struct G {
     // Day/night & environment
     pub day_time: f32
     pub light_dirty: u32
+    pub mesh_dirty: u32
+    pub mesh_gen: u32
+    pub opaque_quads: u32
+    pub water_quads: u32
     pub demo_mode: u32
     pub demo_t: u32
     pub step_mat: u32
@@ -124,6 +128,10 @@ pub struct G {
     // Framebuffer (320 * 200 RGBA u8) and audio (1260 * 2 f32 stereo)
     pub out: [u8; 256000]
     pub aud: [f32; 2520]
+
+    // GPU packed quad mesh buffers (2 u32s per visible block face)
+    pub mesh_opaque: [u32; 262144]
+    pub mesh_water: [u32; 65536]
 }
 
 pub fn world_idx(x: i32, y: i32, z: i32) -> i32 {

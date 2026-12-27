@@ -1,0 +1,95 @@
+namespace bloodcraft
+
+fn ao_corner(g: G, nx: i32, ny: i32, nz: i32, ux: i32, uy: i32, uz: i32, vx: i32, vy: i32, vz: i32) -> u32 {
+    let s1 = is_opaque(get_block(g, nx + ux, ny + uy, nz + uz))
+    let s2 = is_opaque(get_block(g, nx + vx, ny + vy, nz + vz))
+    if s1 && s2 {
+        return 0
+    }
+    let c = is_opaque(get_block(g, nx + ux + vx, ny + uy + vy, nz + uz + vz))
+    let occ: u32 = (if s1 { 1 } else { 0 }) + (if s2 { 1 } else { 0 }) + (if c { 1 } else { 0 })
+    3 - occ
+}
+
+fn pack_word1(g: G, nx: i32, ny: i32, nz: i32, ux: i32, uy: i32, uz: i32, vx: i32, vy: i32, vz: i32) -> u32 {
+    let ao0 = ao_corner(g, nx, ny, nz, -ux, -uy, -uz, -vx, -vy, -vz)
+    let ao1 = ao_corner(g, nx, ny, nz, ux, uy, uz, -vx, -vy, -vz)
+    let ao2 = ao_corner(g, nx, ny, nz, -ux, -uy, -uz, vx, vy, vz)
+    let ao3 = ao_corner(g, nx, ny, nz, ux, uy, uz, vx, vy, vz)
+
+    let l = get_light(g, nx, ny, nz)
+    let sky = (l >> 4) & 15
+    let torch = l & 15
+    ao0 | (ao1 << 2) | (ao2 << 4) | (ao3 << 6) | ((sky.to_u32() & 15) << 8) | ((torch.to_u32() & 15) << 12)
+}
+
+fn emit_face(mut g: G, x: i32, y: i32, z: i32, face: u32, blk: u8, nx: i32, ny: i32, nz: i32, ux: i32, uy: i32, uz: i32, vx: i32, vy: i32, vz: i32, mut opaque_count: u32, mut water_count: u32) {
+    let nb = get_block(g, nx, ny, nz)
+    if blk != BLK_WATER && blk != BLK_GLASS {
+        if !is_opaque(nb) && opaque_count < 131072 {
+            let word0 = (x.to_u32() & 127) | ((y.to_u32() & 63) << 7) | ((z.to_u32() & 127) << 13) | ((face & 7) << 20) | ((blk.to_u32() & 15) << 23)
+            let word1 = pack_word1(g, nx, ny, nz, ux, uy, uz, vx, vy, vz)
+            let base = opaque_count * 2
+            g.mesh_opaque[base] = word0
+            g.mesh_opaque[base + 1] = word1
+            opaque_count = opaque_count + 1
+        }
+    } else if blk == BLK_WATER {
+        if (nb == BLK_AIR || (face == 0 && y == 47)) && water_count < 32768 {
+            let word0 = (x.to_u32() & 127) | ((y.to_u32() & 63) << 7) | ((z.to_u32() & 127) << 13) | ((face & 7) << 20) | ((blk.to_u32() & 15) << 23)
+            let word1 = pack_word1(g, nx, ny, nz, ux, uy, uz, vx, vy, vz)
+            let base = water_count * 2
+            g.mesh_water[base] = word0
+            g.mesh_water[base + 1] = word1
+            water_count = water_count + 1
+        }
+    } else {
+        if nb != BLK_GLASS && water_count < 32768 {
+            let word0 = (x.to_u32() & 127) | ((y.to_u32() & 63) << 7) | ((z.to_u32() & 127) << 13) | ((face & 7) << 20) | ((blk.to_u32() & 15) << 23)
+            let word1 = pack_word1(g, nx, ny, nz, ux, uy, uz, vx, vy, vz)
+            let base = water_count * 2
+            g.mesh_water[base] = word0
+            g.mesh_water[base + 1] = word1
+            water_count = water_count + 1
+        }
+    }
+}
+
+pub fn build_mesh(mut g: G) {
+    let opaque_count: u32 = 0
+    let water_count: u32 = 0
+
+    let y: i32 = 0
+    while y < 48 {
+        let z: i32 = 0
+        while z < 128 {
+            let x: i32 = 0
+            while x < 128 {
+                let idx = world_idx(x, y, z)
+                let blk = g.world[idx.to_u32()]
+                if blk != BLK_AIR {
+                    // 0 = +Y: u=(1,0,0), v=(0,0,1)
+                    emit_face(mut g, x, y, z, 0, blk, x, y + 1, z, 1, 0, 0, 0, 0, 1, mut opaque_count, mut water_count)
+                    // 1 = -Y: u=(1,0,0), v=(0,0,1)
+                    emit_face(mut g, x, y, z, 1, blk, x, y - 1, z, 1, 0, 0, 0, 0, 1, mut opaque_count, mut water_count)
+                    // 2 = +X: u=(0,0,1), v=(0,1,0)
+                    emit_face(mut g, x, y, z, 2, blk, x + 1, y, z, 0, 0, 1, 0, 1, 0, mut opaque_count, mut water_count)
+                    // 3 = -X: u=(0,0,1), v=(0,1,0)
+                    emit_face(mut g, x, y, z, 3, blk, x - 1, y, z, 0, 0, 1, 0, 1, 0, mut opaque_count, mut water_count)
+                    // 4 = +Z: u=(1,0,0), v=(0,1,0)
+                    emit_face(mut g, x, y, z, 4, blk, x, y, z + 1, 1, 0, 0, 0, 1, 0, mut opaque_count, mut water_count)
+                    // 5 = -Z: u=(1,0,0), v=(0,1,0)
+                    emit_face(mut g, x, y, z, 5, blk, x, y, z - 1, 1, 0, 0, 0, 1, 0, mut opaque_count, mut water_count)
+                }
+                x = x + 1
+            }
+            z = z + 1
+        }
+        y = y + 1
+    }
+
+    g.opaque_quads = opaque_count
+    g.water_quads = water_count
+    g.mesh_gen = g.mesh_gen + 1
+    g.mesh_dirty = 0
+}

@@ -722,6 +722,10 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         break_prog: 0,
         day_time: 0.0,
         light_dirty: 1,
+        mesh_dirty: 0u32,
+        mesh_gen: 0u32,
+        opaque_quads: 0u32,
+        water_quads: 0u32,
         demo_mode: 0u32,
         demo_t: 0u32,
         step_mat: 0,
@@ -735,6 +739,8 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         light: [0u8; 786432],
         out: [0u8; 256000],
         aud: [0.0; 2520],
+        mesh_opaque: [0u32; 262144],
+        mesh_water: [0u32; 65536],
     }
 
     init_world(mut g1, 42)

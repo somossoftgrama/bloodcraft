@@ -464,6 +464,7 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
                 g.break_prog = 0
                 g.break_cd = 8
                 g.light_dirty = 1
+                g.mesh_dirty = 1
                 g.sfx_trig = g.sfx_trig | SFX_BREAK
                 update_aim(mut g)
             }
@@ -485,6 +486,7 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
                 set_block(mut g, px_blk, py_blk, pz_blk, blk)
                 g.place_cd = 8
                 g.light_dirty = 1
+                g.mesh_dirty = 1
                 g.sfx_trig = g.sfx_trig | SFX_PLACE
                 g.hand_swing = 1.0
                 update_aim(mut g)

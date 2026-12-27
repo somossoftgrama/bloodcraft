@@ -17,8 +17,8 @@ for (const [, name, body] of src.matchAll(/@repr\(C\)\n(?:@derive\(Copy\)\n)?pub
   }
   size[name] = Math.ceil(o / 4) * 4
 }
-const line = `const OUT_OFF=${at.out},AUD_OFF=${at.aud},WORLD_OFF=${at.world},PX_OFF=${at.px},SIZE=${size.G}`
-const html = fs.readFileSync("index.html", "utf8").replace(/const OUT_OFF=.*/, line)
+const line = `const OUT_OFF=${at.out},TEX_OFF=${at.tex},AUD_OFF=${at.aud},WORLD_OFF=${at.world},PX_OFF=${at.px},MESH_OP_OFF=${at.mesh_opaque},MESH_WA_OFF=${at.mesh_water},MESH_GEN_OFF=${at.mesh_gen},OP_QUADS_OFF=${at.opaque_quads},WA_QUADS_OFF=${at.water_quads},HIT_OFF=${at.hit_valid},SIZE=${size.G}`
+const html = fs.readFileSync("index.html", "utf8").replace(/const [A-Z0-9_]+_OFF=.*SIZE=\d+/, line)
 fs.writeFileSync("index.html", html)
 console.log(`-DOUT_OFF=${at.out} -DAUD_OFF=${at.aud} -DWORLD_OFF=${at.world} -DPX_OFF=${at.px} -DSIZE=${size.G}`)
 ')

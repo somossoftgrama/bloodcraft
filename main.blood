@@ -21,6 +21,30 @@ pub fn tick(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
     g.keys_prev = keys
 }
 
+@export("tick_sim")
+pub fn tick_sim(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
+    if g.init == 0 {
+        init_textures(mut g)
+        init_world(mut g, 1337)
+        build_mesh(mut g)
+        g.init = 1
+    }
+    g.tick_count = g.tick_count + 1
+    step_physics(mut g, keys, dyaw, dpitch, slot)
+    if g.light_dirty != 0 {
+        rebuild_light(mut g)
+        g.light_dirty = 0
+        g.mesh_dirty = 1
+    }
+    if g.mesh_dirty != 0 {
+        build_mesh(mut g)
+    }
+    update_aim(mut g)
+    step_particles(mut g)
+    synth_audio(mut g)
+    g.keys_prev = keys
+}
+
 pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("bloodcraft ready\n")?
 }

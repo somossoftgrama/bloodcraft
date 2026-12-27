@@ -49,6 +49,10 @@ fn make_g_vec() -> Vec<G> {
         break_prog: 0u32,
         day_time: 0.25f32,
         light_dirty: 0u32,
+        mesh_dirty: 0u32,
+        mesh_gen: 0u32,
+        opaque_quads: 0u32,
+        water_quads: 0u32,
         demo_mode: 0u32,
         demo_t: 0u32,
         step_mat: 0u32,
@@ -62,6 +66,8 @@ fn make_g_vec() -> Vec<G> {
         light: [0u8; 786432],
         out: [0u8; 256000],
         aud: [0.0f32; 2520],
+        mesh_opaque: [0u32; 262144],
+        mesh_water: [0u32; 65536],
     })
     v
 }
