@@ -4,6 +4,14 @@ A 3D voxel sandbox game (Minecraft-inspired) written from scratch in **Blood** (
 
 ![Bloodcraft Screenshot](preview.png)
 
+## Screenshots & Gameplay
+
+- **Gameplay video (16s, 35 FPS + synthesized stereo audio):** [`bloodcraft_gameplay_v2.mp4`](bloodcraft_gameplay_v2.mp4)
+
+| Daylight Exploration | Mining Blocks | Building & Torches at Dusk |
+| :---: | :---: | :---: |
+| ![Daylight](screenshots/01_daylight.png) | ![Mining](screenshots/02_mining.png) | ![Build & Torches](screenshots/03_night_build.png) |
+
 ## Architecture
 
 Bloodcraft follows a zero-heap, single-state `@repr(C)` architecture (`G` struct in `types.blood`, `500,740` bytes total). The host (browser WASM or native C) allocates one zeroed `G` buffer and invokes the single exported entry point `tick(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32)` at 35 Hz.
