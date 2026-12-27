@@ -31,15 +31,44 @@ pub fn step_particles(mut g: G) {
     let i: u32 = 0
     while i < 32 {
         if g.particles[i].life > 0 {
-            g.particles[i].vy = g.particles[i].vy - 0.025
-            g.particles[i].vx = g.particles[i].vx * 0.96
-            g.particles[i].vz = g.particles[i].vz * 0.96
+            if g.particles[i].color != 0xffe070ff {
+                g.particles[i].vy = g.particles[i].vy - 0.025
+                g.particles[i].vx = g.particles[i].vx * 0.96
+                g.particles[i].vz = g.particles[i].vz * 0.96
+            }
             g.particles[i].x = g.particles[i].x + g.particles[i].vx
             g.particles[i].y = g.particles[i].y + g.particles[i].vy
             g.particles[i].z = g.particles[i].z + g.particles[i].vz
             g.particles[i].life = g.particles[i].life - 1
         }
         i = i + 1
+    }
+
+    // Spawn ambient fireflies/embers during dusk/night
+    if (g.day_time > 0.48 || g.day_time < 0.15) && (g.tick_count % 8) == 0 {
+        let spawned = false
+        let k: u32 = 0
+        while k < 32 {
+            if !spawned && g.particles[k].life == 0 {
+                let ox = ha_rand_bipolar(mut g) * 6.0
+                let oy = 0.5 + (ha_rand_bipolar(mut g) + 1.0) * 1.5
+                let oz = ha_rand_bipolar(mut g) * 6.0
+                let vx = ha_rand_bipolar(mut g) * 0.015
+                let vz = ha_rand_bipolar(mut g) * 0.015
+                g.particles[k] = Particle {
+                    x: g.px + ox,
+                    y: g.py + oy,
+                    z: g.pz + oz,
+                    vx: vx,
+                    vy: 0.012,
+                    vz: vz,
+                    life: 45,
+                    color: 0xffe070ff
+                }
+                spawned = true
+            }
+            k = k + 1
+        }
     }
 }
 
@@ -329,10 +358,33 @@ pub fn synth_audio(mut g: G) {
     g.sfx_trig = 0
 
     let sr: f32 = 44100.0
+    let is_night = g.day_time > 0.48 || g.day_time < 0.15
+    let tick_mod = g.tick_count % 35000
+    let amb_lp: f32 = 0.0
     let i: u32 = 0
     while i < AUD_LEN {
         let mix_l: f32 = 0.0
         let mix_r: f32 = 0.0
+
+        // Subtle ambient soundscape underneath SFX
+        let t_sec = (tick_mod.to_f32() * 1260.0 + i.to_f32()) / sr
+        if is_night {
+            // Soft night cricket/shimmer (~0.010 gentle modulated high tone)
+            let carrier = 0.7 * ha_fast_sin(t_sec * 4100.0) + 0.3 * ha_fast_sin(t_sec * 3150.0)
+            let pulse = 0.5 + 0.5 * ha_fast_sin(t_sec * 22.0)
+            let chirp = std.f32.clamp(ha_fast_sin(t_sec * 0.85) * 2.0, 0.0, 1.0)
+            let amb = carrier * pulse * (0.25 + 0.75 * chirp) * 0.010
+            mix_l = mix_l + amb * 0.95
+            mix_r = mix_r + amb
+        } else {
+            // Quiet daytime procedural breeze (~0.012 filtered noise)
+            let n = ha_rand_bipolar(mut g)
+            amb_lp = amb_lp + 0.035 * (n - amb_lp)
+            let swell = 0.65 + 0.35 * ha_fast_sin(t_sec * 0.18)
+            let amb = amb_lp * swell * 0.14
+            mix_l = mix_l + amb
+            mix_r = mix_r + amb * 0.94
+        }
 
         // Channel 0: STEP / JUMP
         let t0 = g.sfx_timer[0]

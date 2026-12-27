@@ -736,12 +736,27 @@ pub fn render_world(mut g: G) {
 
                 let tx = clamp_i32((u * 16.0).to_i32(), 0, 15).to_u32()
                 let ty = clamp_i32((v * 16.0).to_i32(), 0, 15).to_u32()
-                let tidx = (hit_blk.to_u32() * 3u32 + face) * 256u32 + ty * 16u32 + tx
+                let face_base = (hit_blk.to_u32() * 3u32 + face) * 256u32
+                let tidx = face_base + ty * 16u32 + tx
                 let texel = g.tex[tidx]
 
                 let tr = ((texel >> 24) & 255u32).to_f32()
                 let tg = ((texel >> 16) & 255u32).to_f32()
                 let tb = ((texel >> 8) & 255u32).to_f32()
+
+                if hit_t > 12.0 {
+                    let t00 = g.tex[face_base + 68u32]
+                    let t10 = g.tex[face_base + 75u32]
+                    let t01 = g.tex[face_base + 180u32]
+                    let t11 = g.tex[face_base + 187u32]
+                    let avg_r = (((t00 >> 24) & 255u32) + ((t10 >> 24) & 255u32) + ((t01 >> 24) & 255u32) + ((t11 >> 24) & 255u32)).to_f32() * 0.25
+                    let avg_g = (((t00 >> 16) & 255u32) + ((t10 >> 16) & 255u32) + ((t01 >> 16) & 255u32) + ((t11 >> 16) & 255u32)).to_f32() * 0.25
+                    let avg_b = (((t00 >> 8) & 255u32) + ((t10 >> 8) & 255u32) + ((t01 >> 8) & 255u32) + ((t11 >> 8) & 255u32)).to_f32() * 0.25
+                    let aa = std.f32.clamp((hit_t - 12.0) / 16.0, 0.0, 0.75)
+                    tr = std.f32.lerp(tr, avg_r, aa)
+                    tg = std.f32.lerp(tg, avg_g, aa)
+                    tb = std.f32.lerp(tb, avg_b, aa)
+                }
 
                 let dir_shade: f32 = if hit_ny > 0 {
                     1.0
@@ -758,10 +773,37 @@ pub fn render_world(mut g: G) {
                 if hit_blk == BLK_TORCH {
                     shade = 1.15
                 } else {
+                    let in_shadow = false
+                    if ambient > 0.38 && hit_t < 28.0 {
+                        let ndotl = hit_nx.to_f32() * sx_n + hit_ny.to_f32() * sy_n + hit_nz.to_f32() * sz_n
+                        if ndotl > 0.0 {
+                            let sh_x = hx + hit_nx.to_f32() * 0.05
+                            let sh_y = hy + hit_ny.to_f32() * 0.05
+                            let sh_z = hz + hit_nz.to_f32() * 0.05
+                            let s_step: u32 = 0
+                            while s_step < 10u32 {
+                                sh_x = sh_x + sx_n * 0.75
+                                sh_y = sh_y + sy_n * 0.75
+                                sh_z = sh_z + sz_n * 0.75
+                                let bx = std.f32.floor(sh_x).to_i32()
+                                let by = std.f32.floor(sh_y).to_i32()
+                                let bz = std.f32.floor(sh_z).to_i32()
+                                if by >= 48 {
+                                    break
+                                }
+                                if is_opaque(get_block(g, bx, by, bz)) {
+                                    in_shadow = true
+                                    break
+                                }
+                                s_step = s_step + 1u32
+                            }
+                        }
+                    }
+                    let sky_ambient = if in_shadow { ambient * 0.52 } else { ambient }
                     let ax = vx + hit_nx
                     let ay = vy + hit_ny
                     let az = vz + hit_nz
-                    let (light, w_t) = smooth_light(g, ax, ay, az, hit_nx, hit_ny, u, v, ambient)
+                    let (light, w_t) = smooth_light(g, ax, ay, az, hit_nx, hit_ny, u, v, sky_ambient)
                     let ao = voxel_ao(g, ax, ay, az, hit_nx, hit_ny, u, v)
                     shade = dir_shade * light * ao
                     warm = w_t
