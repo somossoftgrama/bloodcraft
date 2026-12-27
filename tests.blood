@@ -1,0 +1,215 @@
+namespace bloodcraft
+
+fn zero_particle() -> Particle {
+    Particle {
+        x: 0.0f32,
+        y: 0.0f32,
+        z: 0.0f32,
+        vx: 0.0f32,
+        vy: 0.0f32,
+        vz: 0.0f32,
+        life: 0u32,
+        color: 0u32,
+    }
+}
+
+fn make_g_vec() -> Vec<G> {
+    let v = Vec.with_capacity<G>(1u64)
+    v.push(G {
+        init: 1u32,
+        tick_count: 0u32,
+        keys_prev: 0u32,
+        seed: 12345u32,
+        px: 32.0f32,
+        py: 24.0f32,
+        pz: 32.0f32,
+        vx: 0.0f32,
+        vy: 0.0f32,
+        vz: 0.0f32,
+        yaw: 0.0f32,
+        pitch: 0.0f32,
+        on_ground: 0u32,
+        in_water: 0u32,
+        fly_mode: 0u32,
+        walk_dist: 0.0f32,
+        hotbar: [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 8u8, 9u8, 11u8],
+        sel_slot: 0u32,
+        hit_valid: 0u32,
+        hit_x: 0i32,
+        hit_y: 0i32,
+        hit_z: 0i32,
+        hit_nx: 0i32,
+        hit_ny: 0i32,
+        hit_nz: 0i32,
+        hit_dist: 0.0f32,
+        break_cd: 0u32,
+        place_cd: 0u32,
+        day_time: 0.25f32,
+        sfx_trig: 0u32,
+        sfx_phase: [0.0f32; 4],
+        sfx_timer: [0u32; 4],
+        particles: [zero_particle(); 32],
+        part_cursor: 0u32,
+        tex: [0u32; 9216],
+        world: [0u8; 196608],
+        out: [0u8; 256000],
+        aud: [0.0f32; 2520],
+    })
+    v
+}
+
+// 1. Unit tests for world_idx, in_bounds, is_solid, is_opaque
+
+test "world_idx basis and max corner" {
+    assert world_idx(0i32, 0i32, 0i32) == 0i32
+    assert world_idx(1i32, 0i32, 0i32) == 1i32
+    assert world_idx(0i32, 0i32, 1i32) == 64i32
+    assert world_idx(0i32, 1i32, 0i32) == 4096i32
+    assert world_idx(63i32, 47i32, 63i32) == 196607i32
+    assert world_idx(63i32, 47i32, 63i32) == WORLD_VOL.to_i32() - 1i32
+}
+
+test "in_bounds edges and out of range" {
+    assert in_bounds(0i32, 0i32, 0i32)
+    assert in_bounds(63i32, 47i32, 63i32)
+    assert in_bounds(32i32, 24i32, 32i32)
+
+    assert !in_bounds(-1i32, 0i32, 0i32)
+    assert !in_bounds(64i32, 0i32, 0i32)
+    assert !in_bounds(0i32, -1i32, 0i32)
+    assert !in_bounds(0i32, 48i32, 0i32)
+    assert !in_bounds(0i32, 0i32, -1i32)
+    assert !in_bounds(0i32, 0i32, 64i32)
+}
+
+test "is_solid classification" {
+    assert !is_solid(BLK_AIR)
+    assert !is_solid(BLK_WATER)
+
+    assert is_solid(BLK_GRASS)
+    assert is_solid(BLK_DIRT)
+    assert is_solid(BLK_STONE)
+    assert is_solid(BLK_SAND)
+    assert is_solid(BLK_WOOD)
+    assert is_solid(BLK_LEAVES)
+    assert is_solid(BLK_COBBLE)
+    assert is_solid(BLK_TORCH)
+    assert is_solid(BLK_SNOW)
+    assert is_solid(BLK_GLASS)
+}
+
+test "is_opaque classification" {
+    assert !is_opaque(BLK_AIR)
+    assert !is_opaque(BLK_WATER)
+    assert !is_opaque(BLK_GLASS)
+
+    assert is_opaque(BLK_GRASS)
+    assert is_opaque(BLK_DIRT)
+    assert is_opaque(BLK_STONE)
+    assert is_opaque(BLK_SAND)
+    assert is_opaque(BLK_WOOD)
+    assert is_opaque(BLK_LEAVES)
+    assert is_opaque(BLK_COBBLE)
+    assert is_opaque(BLK_TORCH)
+    assert is_opaque(BLK_SNOW)
+}
+
+test "set_block and get_block basic" {
+    let g = make_g_vec()
+    set_block(mut g[0], 10i32, 20i32, 30i32, BLK_STONE)
+    assert get_block(g[0], 10i32, 20i32, 30i32) == BLK_STONE
+    assert get_block(g[0], -1i32, 20i32, 30i32) == BLK_AIR
+    assert get_block(g[0], 64i32, 20i32, 30i32) == BLK_AIR
+    set_block(mut g[0], 100i32, 100i32, 100i32, BLK_GRASS)
+    assert get_block(g[0], 100i32, 100i32, 100i32) == BLK_AIR
+}
+
+// 2. Property test: world_idx and bounds
+
+test "fuzz world_idx and bounds" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let steps = random.pick(64u64) + 16u64
+    for _ in 0u64..steps {
+        let x = random.pick(96u64).to_i32() - 16i32
+        let y = random.pick(80u64).to_i32() - 16i32
+        let z = random.pick(96u64).to_i32() - 16i32
+
+        let expected = x >= 0i32 && x < WORLD_X.to_i32() && y >= 0i32 && y < WORLD_Y.to_i32() && z >= 0i32 && z < WORLD_Z.to_i32()
+        assert in_bounds(x, y, z) == expected
+
+        if in_bounds(x, y, z) {
+            let idx = world_idx(x, y, z)
+            assert idx >= 0i32
+            assert idx < WORLD_VOL.to_i32()
+        }
+
+        let bx = random.pick(WORLD_X.to_u64()).to_i32()
+        let by = random.pick(WORLD_Y.to_u64()).to_i32()
+        let bz = random.pick(WORLD_Z.to_u64()).to_i32()
+        assert in_bounds(bx, by, bz)
+        let bidx = world_idx(bx, by, bz)
+        assert bidx >= 0i32
+        assert bidx < WORLD_VOL.to_i32()
+    }
+}
+
+// 3. Property test: physics and world operations stay in bounds
+
+test "fuzz physics stays in bounds" (seed: u64, mut random: std.Tape) {
+    let _ = seed
+    let g = make_g_vec()
+
+    let edits = random.pick(32u64) + 8u64
+    for _ in 0u64..edits {
+        let x = random.pick(80u64).to_i32() - 8i32
+        let y = random.pick(64u64).to_i32() - 8i32
+        let z = random.pick(80u64).to_i32() - 8i32
+        let blk = random.pick(BLK_COUNT.to_u64()).to_u8()
+        set_block(mut g[0], x, y, z, blk)
+        if in_bounds(x, y, z) {
+            assert get_block(g[0], x, y, z) == blk
+        } else {
+            assert get_block(g[0], x, y, z) == BLK_AIR
+        }
+    }
+
+    let ticks = random.pick(32u64) + 8u64
+    for _ in 0u64..ticks {
+        let keys = random.pick(2048u64).to_u32()
+        let dyaw = (random.pick(21u64).to_i32() - 10i32).to_f32() * 0.05f32
+        let dpitch = (random.pick(11u64).to_i32() - 5i32).to_f32() * 0.05f32
+        let slot = random.pick(9u64).to_u32()
+        step_physics(mut g[0], keys, dyaw, dpitch, slot)
+        assert g[0].px >= 0.0f32 && g[0].px < 64.0f32
+        assert g[0].py >= 0.0f32 && g[0].py < 48.0f32
+        assert g[0].pz >= 0.0f32 && g[0].pz < 64.0f32
+    }
+}
+
+// 4. Benchmarks
+
+pub fn bench_world_gen(mut b: std.perf.Bencher) -> u64 {
+    let g = make_g_vec()
+    let acc: u64 = 0u64
+    let s: u32 = 1u32
+    while b.step() {
+        init_world(mut g[0], s)
+        s = s + 1u32
+        acc = acc.wrapping_add(get_block(g[0], 32i32, 16i32, 32i32).to_u64())
+    }
+    acc
+}
+
+pub fn bench_render_frame(mut b: std.perf.Bencher) -> u64 {
+    let g = make_g_vec()
+    init_textures(mut g[0])
+    init_world(mut g[0], 1337u32)
+
+    let acc: u64 = 0u64
+    while b.step() {
+        render_world(mut g[0])
+        render_hud(mut g[0])
+        acc = acc.wrapping_add(g[0].out[0u32].to_u64())
+    }
+    acc
+}

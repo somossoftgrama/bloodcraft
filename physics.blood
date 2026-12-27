@@ -1,0 +1,408 @@
+namespace bloodcraft
+
+fn phys_rand(mut g: G) -> u32 {
+    g.seed = g.seed * 1664525 + 1013904223
+    g.seed
+}
+
+fn phys_rand_f32(mut g: G) -> f32 {
+    let r = (phys_rand(mut g) >> 8) & 65535
+    r.to_f32() / 65535.0
+}
+
+fn aabb_collides(g: G, px: f32, py: f32, pz: f32) -> bool {
+    let half_w: f32 = 0.28
+    let height: f32 = 1.75
+    let min_x = std.f32.floor(px - half_w).to_i32()
+    let max_x = std.f32.floor(px + half_w).to_i32()
+    let min_y = std.f32.floor(py).to_i32()
+    let max_y = std.f32.floor(py + height).to_i32()
+    let min_z = std.f32.floor(pz - half_w).to_i32()
+    let max_z = std.f32.floor(pz + half_w).to_i32()
+
+    let y = min_y
+    while y <= max_y {
+        let z = min_z
+        while z <= max_z {
+            let x = min_x
+            while x <= max_x {
+                if is_solid(get_block(g, x, y, z)) {
+                    return true
+                }
+                x = x + 1
+            }
+            z = z + 1
+        }
+        y = y + 1
+    }
+    false
+}
+
+fn block_overlaps_player(g: G, bx: i32, by: i32, bz: i32) -> bool {
+    let half_w: f32 = 0.28
+    let height: f32 = 1.75
+    let fx = bx.to_f32()
+    let fy = by.to_f32()
+    let fz = bz.to_f32()
+    let ox = (g.px + half_w) > fx && (g.px - half_w) < (fx + 1.0)
+    let oy = (g.py + height) > fy && g.py < (fy + 1.0)
+    let oz = (g.pz + half_w) > fz && (g.pz - half_w) < (fz + 1.0)
+    ox && oy && oz
+}
+
+fn spawn_break_particles(mut g: G, bx: i32, by: i32, bz: i32, blk: u8) {
+    let tex_idx = (blk.to_u32() * 3 + 1) * 256 + 136
+    let base_col = g.tex[tex_idx]
+    let col: u32 = if base_col != 0 { base_col } else { 0xFF888888 }
+
+    let i: u32 = 0
+    while i < 6 {
+        let rx = phys_rand_f32(mut g) - 0.5
+        let ry = phys_rand_f32(mut g) * 0.6 + 0.1
+        let rz = phys_rand_f32(mut g) - 0.5
+        let idx = g.part_cursor % 32
+        g.particles[idx] = Particle {
+            x: bx.to_f32() + 0.5 + rx * 0.4,
+            y: by.to_f32() + 0.5 + (ry - 0.3) * 0.4,
+            z: bz.to_f32() + 0.5 + rz * 0.4,
+            vx: rx * 0.14,
+            vy: ry * 0.16,
+            vz: rz * 0.14,
+            life: 24,
+            color: col,
+        }
+        g.part_cursor = (idx + 1) % 32
+        i = i + 1
+    }
+}
+
+    // Particles are updated by hud_audio.step_particles
+
+pub fn update_aim(mut g: G) {
+    g.hit_valid = 0
+    g.hit_x = 0
+    g.hit_y = 0
+    g.hit_z = 0
+    g.hit_nx = 0
+    g.hit_ny = 0
+    g.hit_nz = 0
+    g.hit_dist = 0.0
+
+    let ex = g.px
+    let ey = g.py + 1.62
+    let ez = g.pz
+
+    let sin_y = std.f32.sin(g.yaw)
+    let cos_y = std.f32.cos(g.yaw)
+    let sin_p = std.f32.sin(g.pitch)
+    let cos_p = std.f32.cos(g.pitch)
+
+    let dx = sin_y * cos_p
+    let dy = sin_p
+    let dz = cos_y * cos_p
+
+    let ix = std.f32.floor(ex).to_i32()
+    let iy = std.f32.floor(ey).to_i32()
+    let iz = std.f32.floor(ez).to_i32()
+
+    let step_x: i32 = 0
+    let t_max_x: f32 = 1e30
+    let t_delta_x: f32 = 1e30
+    if dx > 1e-6 {
+        step_x = 1
+        t_max_x = ((ix.to_f32() + 1.0) - ex) / dx
+        t_delta_x = 1.0 / dx
+    } else if dx < -1e-6 {
+        step_x = -1
+        t_max_x = (ex - ix.to_f32()) / (-dx)
+        t_delta_x = 1.0 / (-dx)
+    }
+
+    let step_y: i32 = 0
+    let t_max_y: f32 = 1e30
+    let t_delta_y: f32 = 1e30
+    if dy > 1e-6 {
+        step_y = 1
+        t_max_y = ((iy.to_f32() + 1.0) - ey) / dy
+        t_delta_y = 1.0 / dy
+    } else if dy < -1e-6 {
+        step_y = -1
+        t_max_y = (ey - iy.to_f32()) / (-dy)
+        t_delta_y = 1.0 / (-dy)
+    }
+
+    let step_z: i32 = 0
+    let t_max_z: f32 = 1e30
+    let t_delta_z: f32 = 1e30
+    if dz > 1e-6 {
+        step_z = 1
+        t_max_z = ((iz.to_f32() + 1.0) - ez) / dz
+        t_delta_z = 1.0 / dz
+    } else if dz < -1e-6 {
+        step_z = -1
+        t_max_z = (ez - iz.to_f32()) / (-dz)
+        t_delta_z = 1.0 / (-dz)
+    }
+
+    let t: f32 = 0.0
+    let nx: i32 = 0
+    let ny: i32 = 0
+    let nz: i32 = 0
+    let iter: u32 = 0
+    while iter < 64 {
+        if t_max_x < t_max_y && t_max_x < t_max_z {
+            t = t_max_x
+            t_max_x = t_max_x + t_delta_x
+            ix = ix + step_x
+            nx = -step_x
+            ny = 0
+            nz = 0
+        } else if t_max_y < t_max_z {
+            t = t_max_y
+            t_max_y = t_max_y + t_delta_y
+            iy = iy + step_y
+            nx = 0
+            ny = -step_y
+            nz = 0
+        } else {
+            t = t_max_z
+            t_max_z = t_max_z + t_delta_z
+            iz = iz + step_z
+            nx = 0
+            ny = 0
+            nz = -step_z
+        }
+
+        if t > 6.0 {
+            break
+        }
+
+        if in_bounds(ix, iy, iz) {
+            let blk = get_block(g, ix, iy, iz)
+            if is_solid(blk) {
+                g.hit_valid = 1
+                g.hit_x = ix
+                g.hit_y = iy
+                g.hit_z = iz
+                g.hit_nx = nx
+                g.hit_ny = ny
+                g.hit_nz = nz
+                g.hit_dist = t
+                break
+            }
+        }
+        iter = iter + 1
+    }
+}
+
+pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
+    // Look angles
+    g.yaw = g.yaw + dyaw
+    g.pitch = std.f32.clamp(g.pitch + dpitch, -1.5, 1.5)
+
+    // Hotbar slot selection
+    if slot >= 1 && slot <= 9 {
+        g.sel_slot = slot - 1
+    } else if slot == 10 {
+        g.sel_slot = (g.sel_slot + 1) % 9
+    } else if slot == 11 {
+        g.sel_slot = (g.sel_slot + 8) % 9
+    }
+
+    // Edge-triggered fly toggle & time advance
+    let keys_edge = keys & (keys ^ g.keys_prev)
+    if (keys_edge & KEY_FLY) != 0 {
+        g.fly_mode = if g.fly_mode == 0 { 1 } else { 0 }
+    }
+    g.keys_prev = keys
+
+    let dt_day: f32 = if (keys & KEY_TIME) != 0 { 0.01 } else { 0.0002 }
+    g.day_time = g.day_time + dt_day
+    if g.day_time >= 1.0 {
+        g.day_time = g.day_time - 1.0
+    }
+
+    // Movement vectors from yaw
+    let sin_y = std.f32.sin(g.yaw)
+    let cos_y = std.f32.cos(g.yaw)
+    let fwd_x = sin_y
+    let fwd_z = cos_y
+    let right_x = -cos_y
+    let right_z = sin_y
+
+    let move_fwd: f32 = 0.0
+    if (keys & KEY_FWD) != 0 {
+        move_fwd = move_fwd + 1.0
+    }
+    if (keys & KEY_BACK) != 0 {
+        move_fwd = move_fwd - 1.0
+    }
+
+    let move_right: f32 = 0.0
+    if (keys & KEY_RIGHT) != 0 {
+        move_right = move_right + 1.0
+    }
+    if (keys & KEY_LEFT) != 0 {
+        move_right = move_right - 1.0
+    }
+
+    let wish_len_sq = move_fwd * move_fwd + move_right * move_right
+    if wish_len_sq > 1.01 {
+        let inv_len = 1.0 / std.f32.sqrt(wish_len_sq)
+        move_fwd = move_fwd * inv_len
+        move_right = move_right * inv_len
+    }
+
+    let wish_x = fwd_x * move_fwd + right_x * move_right
+    let wish_z = fwd_z * move_fwd + right_z * move_right
+
+    let speed: f32 = 0.12
+    if (keys & KEY_SPRINT) != 0 {
+        speed = speed * 1.6
+    }
+    if g.fly_mode != 0 {
+        speed = speed * 1.8
+    } else if g.in_water != 0 {
+        speed = speed * 0.55
+    } else if (keys & KEY_SNEAK) != 0 {
+        speed = speed * 0.5
+    }
+
+    if g.fly_mode != 0 {
+        g.vx = g.vx * 0.75 + wish_x * speed * 0.25
+        g.vz = g.vz * 0.75 + wish_z * speed * 0.25
+        let fly_y: f32 = 0.0
+        if (keys & KEY_JUMP) != 0 {
+            fly_y = fly_y + 1.0
+        }
+        if (keys & KEY_SNEAK) != 0 {
+            fly_y = fly_y - 1.0
+        }
+        g.vy = g.vy * 0.75 + fly_y * speed * 0.25
+    } else if g.in_water != 0 {
+        g.vx = g.vx * 0.80 + wish_x * speed * 0.20
+        g.vz = g.vz * 0.80 + wish_z * speed * 0.20
+        g.vy = g.vy - 0.008
+        if (keys & KEY_JUMP) != 0 {
+            g.vy = g.vy + 0.035
+        }
+        if (keys & KEY_SNEAK) != 0 {
+            g.vy = g.vy - 0.02
+        }
+        g.vy = std.f32.clamp(g.vy * 0.85, -0.3, 0.25)
+    } else {
+        let accel: f32 = if g.on_ground != 0 { 0.45 } else { 0.15 }
+        let drag: f32 = if g.on_ground != 0 { 0.55 } else { 0.85 }
+        g.vx = g.vx * drag + wish_x * speed * accel
+        g.vz = g.vz * drag + wish_z * speed * accel
+
+        g.vy = g.vy - 0.025
+        if (keys & KEY_JUMP) != 0 && g.on_ground != 0 {
+            g.vy = 0.26
+            g.on_ground = 0
+            g.sfx_trig = g.sfx_trig | SFX_JUMP
+        }
+        g.vy = std.f32.clamp(g.vy, -0.8, 0.8)
+    }
+
+    // Resolve AABB collisions separately on X, Z, Y
+    let old_px = g.px
+    let old_pz = g.pz
+
+    let nx = std.f32.clamp(g.px + g.vx, 0.5, 63.5)
+    if !aabb_collides(g, nx, g.py, g.pz) {
+        g.px = nx
+    } else {
+        g.vx = 0.0
+    }
+
+    let nz = std.f32.clamp(g.pz + g.vz, 0.5, 63.5)
+    if !aabb_collides(g, g.px, g.py, nz) {
+        g.pz = nz
+    } else {
+        g.vz = 0.0
+    }
+
+    g.on_ground = 0
+    let ny = g.py + g.vy
+    if ny < 0.0 {
+        g.py = 0.0
+        g.vy = 0.0
+        g.on_ground = 1
+    } else if ny > 46.25 {
+        g.py = 46.25
+        g.vy = 0.0
+    } else if !aabb_collides(g, g.px, ny, g.pz) {
+        g.py = ny
+    } else {
+        if g.vy < 0.0 {
+            g.on_ground = 1
+        }
+        g.vy = 0.0
+    }
+
+    // Water state & splash SFX
+    let prev_water = g.in_water
+    let bx = std.f32.floor(g.px).to_i32()
+    let by_feet = std.f32.floor(g.py + 0.2).to_i32()
+    let by_mid = std.f32.floor(g.py + 0.9).to_i32()
+    let bz = std.f32.floor(g.pz).to_i32()
+    let now_water: u32 = if get_block(g, bx, by_feet, bz) == BLK_WATER || get_block(g, bx, by_mid, bz) == BLK_WATER { 1 } else { 0 }
+    g.in_water = now_water
+    if now_water != prev_water {
+        g.sfx_trig = g.sfx_trig | SFX_SPLASH
+    }
+
+    // Walk distance & step SFX
+    let dx_moved = g.px - old_px
+    let dz_moved = g.pz - old_pz
+    let horiz = std.f32.sqrt(dx_moved * dx_moved + dz_moved * dz_moved)
+    if g.on_ground != 0 && g.fly_mode == 0 && horiz > 0.005 {
+        let prev_step = std.f32.floor(g.walk_dist / 1.8).to_i32()
+        g.walk_dist = g.walk_dist + horiz
+        let next_step = std.f32.floor(g.walk_dist / 1.8).to_i32()
+        if next_step > prev_step {
+            g.sfx_trig = g.sfx_trig | SFX_STEP
+        }
+    }
+
+    // Update aim after movement
+    update_aim(mut g)
+
+    // Cooldowns
+    if g.break_cd > 0 {
+        g.break_cd = g.break_cd - 1
+    }
+    if g.place_cd > 0 {
+        g.place_cd = g.place_cd - 1
+    }
+
+    // Break block
+    if (keys & KEY_BREAK) != 0 && g.break_cd == 0 && g.hit_valid != 0 {
+        let blk = get_block(g, g.hit_x, g.hit_y, g.hit_z)
+        if blk != BLK_AIR && blk != BLK_WATER {
+            set_block(mut g, g.hit_x, g.hit_y, g.hit_z, BLK_AIR)
+            spawn_break_particles(mut g, g.hit_x, g.hit_y, g.hit_z, blk)
+            g.break_cd = 8
+            g.sfx_trig = g.sfx_trig | SFX_BREAK
+            update_aim(mut g)
+        }
+    }
+
+    // Place block
+    if (keys & KEY_PLACE) != 0 && g.place_cd == 0 && g.hit_valid != 0 {
+        let px_blk = g.hit_x + g.hit_nx
+        let py_blk = g.hit_y + g.hit_ny
+        let pz_blk = g.hit_z + g.hit_nz
+        let blk = g.hotbar[g.sel_slot]
+        if blk != BLK_AIR && in_bounds(px_blk, py_blk, pz_blk) {
+            if !block_overlaps_player(g, px_blk, py_blk, pz_blk) {
+                set_block(mut g, px_blk, py_blk, pz_blk, blk)
+                g.place_cd = 8
+                g.sfx_trig = g.sfx_trig | SFX_PLACE
+                update_aim(mut g)
+            }
+        }
+    }
+
+}

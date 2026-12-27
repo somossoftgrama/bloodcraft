@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="icon" href="data:,">
+<title>BLOODCRAFT</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0c10;color:#d8dee9;font:12px/1.4 ui-monospace,monospace;overflow:hidden;user-select:none}
+  #wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;box-sizing:border-box}
+  canvas{image-rendering:pixelated;image-rendering:crisp-edges;width:min(96vw,120vh);aspect-ratio:16/10;background:#000;border:1px solid #2e3440;cursor:crosshair}
+  #bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+  button{background:#1f2430;color:#eceff4;border:1px solid #4c566a;padding:4px 10px;font:12px ui-monospace,monospace;cursor:pointer;border-radius:3px}
+  button:hover{background:#2e3440;border-color:#88c0d0}
+  #status{color:#a3be8c;min-width:110px;text-align:center}
+  #help{color:#81a1c1;text-align:center;font-size:11px}
+</style>
+<div id="wrap">
+  <canvas id="cv" width="320" height="200"></canvas>
+  <div id="bar">
+    <button id="btnSave">Save</button>
+    <button id="btnLoad">Load</button>
+    <button id="btnExport">Export .bcworld</button>
+    <button id="btnImport">Import .bcworld</button>
+    <input id="fileIn" type="file" accept=".bcworld" hidden>
+    <span id="status">Loading...</span>
+  </div>
+  <div id="help">Click canvas for Pointer Lock | WASD move | Space jump | Shift sneak | F fly | R sprint | T time | 1-9/Wheel slot | LMB break | RMB place</div>
+</div>
+<script type="module">
+const OUT_OFF=234660,AUD_OFF=490660,WORLD_OFF=38052,PX_OFF=16,SIZE=500740
+const PLAYER_BYTES = 64
+const WORLD_BYTES = 196608
+const SAVE_BYTES = 4 + PLAYER_BYTES + WORLD_BYTES
+const STORAGE_KEY = 'bloodcraft_world_v1'
+
+const statusEl = document.getElementById('status')
+const cv = document.getElementById('cv')
+const cx = cv.getContext('2d')
+
+const resp = await fetch('bloodcraft.wasm')
+if (!resp.ok) {
+  statusEl.textContent = 'WASM load failed: ' + resp.status
+  throw new Error('Failed to load bloodcraft.wasm')
+}
+const wasmBytes = await resp.arrayBuffer()
+const { memory, tick } = (await WebAssembly.instantiate(wasmBytes)).instance.exports
+const G = memory.grow(Math.ceil(SIZE / 65536)) * 65536
+const pic = new ImageData(new Uint8ClampedArray(memory.buffer, G + OUT_OFF, 256000), 320, 200)
+const snd = new Float32Array(memory.buffer, G + AUD_OFF, 2520)
+
+// Key bitmask matching types.blood
+const K = {
+  KeyW: 1, ArrowUp: 1,
+  KeyS: 2, ArrowDown: 2,
+  KeyA: 4, ArrowLeft: 4,
+  KeyD: 8, ArrowRight: 8,
+  Space: 16,
+  ShiftLeft: 32, ShiftRight: 32, KeyC: 32,
+  KeyQ: 64,
+  KeyE: 128,
+  KeyF: 256,
+  KeyR: 512,
+  KeyT: 1024,
+}
+
+const ac = new AudioContext({ sampleRate: 44100 })
+const down = new Map()
+let tap = 0
+let dyaw = 0
+let dpitch = 0
+let curSlot = 0
+let pendingSlot = 0
+let nextAudio = 0
+
+function press(id, mask) {
+  down.set(id, mask)
+  tap |= mask
+  if (ac.state === 'suspended') ac.resume()
+}
+
+onkeydown = (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return
+  if (e.code >= 'Digit1' && e.code <= 'Digit9') {
+    e.preventDefault()
+    curSlot = Number(e.code.slice(5)) - 1
+    pendingSlot = curSlot + 1
+    return
+  }
+  const k = K[e.code]
+  if (k) {
+    e.preventDefault()
+    if (!e.repeat) press(e.code, k)
+  }
+}
+
+onkeyup = (e) => down.delete(e.code)
+onblur = () => down.clear()
+cv.oncontextmenu = (e) => e.preventDefault()
+
+cv.addEventListener('mousedown', (e) => {
+  if (ac.state === 'suspended') ac.resume()
+  if (document.pointerLockElement !== cv) {
+    cv.requestPointerLock?.()
+    return
+  }
+  if (e.button === 0) press('mouse0', 64)
+  else if (e.button === 2) press('mouse2', 128)
+})
+
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) down.delete('mouse0')
+  else if (e.button === 2) down.delete('mouse2')
+})
+
+addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement === cv) {
+    dyaw += e.movementX * 0.0025
+    dpitch -= e.movementY * 0.0025
+  }
+})
+
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault()
+  curSlot = (curSlot + (e.deltaY > 0 ? 1 : 8)) % 9
+  pendingSlot = curSlot + 1
+}, { passive: false })
+
+function packWorld() {
+  const buf = new Uint8Array(SAVE_BYTES)
+  buf[0] = 66; buf[1] = 67; buf[2] = 87; buf[3] = 49 // "BCW1"
+  const mem = new Uint8Array(memory.buffer)
+  buf.set(mem.subarray(G + PX_OFF, G + PX_OFF + PLAYER_BYTES), 4)
+  buf.set(mem.subarray(G + WORLD_OFF, G + WORLD_OFF + WORLD_BYTES), 4 + PLAYER_BYTES)
+  return buf
+}
+
+function unpackWorld(buf) {
+  if (buf.length !== SAVE_BYTES || buf[0] !== 66 || buf[1] !== 67 || buf[2] !== 87 || buf[3] !== 49) {
+    throw new Error('Invalid .bcworld data')
+  }
+  const mem = new Uint8Array(memory.buffer)
+  mem.set(buf.subarray(4, 4 + PLAYER_BYTES), G + PX_OFF)
+  mem.set(buf.subarray(4 + PLAYER_BYTES, SAVE_BYTES), G + WORLD_OFF)
+}
+
+document.getElementById('btnSave').onclick = () => {
+  const buf = packWorld()
+  let bin = ''
+  for (let i = 0; i < buf.length; i += 8192) {
+    bin += String.fromCharCode(...buf.subarray(i, i + 8192))
+  }
+  localStorage.setItem(STORAGE_KEY, btoa(bin))
+  statusEl.textContent = 'Saved to browser'
+}
+
+document.getElementById('btnLoad').onclick = () => {
+  const raw = localStorage.getItem(STORAGE_KEY)
+  if (!raw) { statusEl.textContent = 'No browser save'; return }
+  const bin = atob(raw)
+  const buf = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i)
+  unpackWorld(buf)
+  statusEl.textContent = 'Loaded from browser'
+}
+
+document.getElementById('btnExport').onclick = () => {
+  const blob = new Blob([packWorld()], { type: 'application/octet-stream' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'world.bcworld'
+  a.click()
+  URL.revokeObjectURL(a.href)
+  statusEl.textContent = 'Exported world.bcworld'
+}
+
+const fileIn = document.getElementById('fileIn')
+document.getElementById('btnImport').onclick = () => fileIn.click()
+fileIn.onchange = async () => {
+  const f = fileIn.files?.[0]
+  if (!f) return
+  try {
+    unpackWorld(new Uint8Array(await f.arrayBuffer()))
+    statusEl.textContent = 'Imported ' + f.name
+  } catch (err) {
+    statusEl.textContent = err.message
+  }
+  fileIn.value = ''
+}
+
+statusEl.textContent = 'Ready'
+let prevTime = performance.now()
+let owed = 0
+
+function loop(now) {
+  owed = Math.min(owed + (now - prevTime) * 0.035, 4)
+  prevTime = now
+  while (owed >= 1) {
+    owed -= 1
+    let keys = tap
+    for (const v of down.values()) keys |= v
+    tick(G, keys, dyaw, dpitch, pendingSlot)
+    tap = 0
+    dyaw = 0
+    dpitch = 0
+    pendingSlot = 0
+    if (ac.state === 'running') {
+      const buf = ac.createBuffer(2, 1260, 44100)
+      const l = buf.getChannelData(0)
+      const r = buf.getChannelData(1)
+      for (let i = 0; i < 1260; i++) {
+        l[i] = snd[i * 2]
+        r[i] = snd[i * 2 + 1]
+      }
+      const t = ac.currentTime
+      if (nextAudio < t + 0.01 || nextAudio > t + 0.25) nextAudio = t + 0.06
+      const src = ac.createBufferSource()
+      src.buffer = buf
+      src.connect(ac.destination)
+      src.start(nextAudio)
+      nextAudio += 1 / 35
+    }
+  }
+  cx.putImageData(pic, 0, 0)
+  requestAnimationFrame(loop)
+}
+
+requestAnimationFrame(loop)
+</script>

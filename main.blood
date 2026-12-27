@@ -1,0 +1,26 @@
+namespace bloodcraft
+
+@export("tick")
+pub fn tick(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
+    if g.init == 0 {
+        init_textures(mut g)
+        init_world(mut g, 1337)
+        g.init = 1
+    }
+    g.tick_count = g.tick_count + 1
+    g.day_time = g.day_time + 0.0003333333
+    if g.day_time >= 1.0 {
+        g.day_time = g.day_time - 1.0
+    }
+    step_physics(mut g, keys, dyaw, dpitch, slot)
+    update_aim(mut g)
+    step_particles(mut g)
+    render_world(mut g)
+    render_hud(mut g)
+    synth_audio(mut g)
+    g.keys_prev = keys
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("bloodcraft ready\n")?
+}

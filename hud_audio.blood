@@ -1,0 +1,315 @@
+namespace bloodcraft
+
+fn ha_abs_f32(x: f32) -> f32 {
+    if x < 0.0 { -x } else { x }
+}
+
+fn ha_fast_sin(phase: f32) -> f32 {
+    let p = phase - phase.to_i32().to_f32()
+    let p2 = if p < 0.0 { p + 1.0 } else { p }
+    let x = p2 * 2.0 - 1.0
+    let y = 4.0 * x * (1.0 - ha_abs_f32(x))
+    0.225 * (y * ha_abs_f32(y) - y) + y
+}
+
+fn ha_next_rand(mut g: G) -> u32 {
+    let s = g.seed
+    let s1 = if s == 0 { 2463534242 } else { s }
+    let x1 = s1 ^ (s1 << 13)
+    let x2 = x1 ^ (x1 >> 17)
+    let x3 = x2 ^ (x2 << 5)
+    g.seed = x3
+    x3
+}
+
+fn ha_rand_bipolar(mut g: G) -> f32 {
+    let r = ha_next_rand(mut g) & 65535
+    (r.to_f32() / 32768.0) - 1.0
+}
+
+pub fn step_particles(mut g: G) {
+    let i: u32 = 0
+    while i < 32 {
+        if g.particles[i].life > 0 {
+            g.particles[i].vy = g.particles[i].vy - 0.025
+            g.particles[i].vx = g.particles[i].vx * 0.96
+            g.particles[i].vz = g.particles[i].vz * 0.96
+            g.particles[i].x = g.particles[i].x + g.particles[i].vx
+            g.particles[i].y = g.particles[i].y + g.particles[i].vy
+            g.particles[i].z = g.particles[i].z + g.particles[i].vz
+            g.particles[i].life = g.particles[i].life - 1
+        }
+        i = i + 1
+    }
+}
+
+fn ha_put_px(mut g: G, x: i32, y: i32, r: u8, gg: u8, b: u8, a: u8) {
+    if x < 0 || x >= 320 || y < 0 || y >= 200 {
+        return
+    }
+    let idx = ((y * 320 + x) * 4).to_u32()
+    g.out[idx] = r
+    g.out[idx + 1] = gg
+    g.out[idx + 2] = b
+    g.out[idx + 3] = a
+}
+
+fn ha_blend_px(mut g: G, x: i32, y: i32, r: u8, gg: u8, b: u8, alpha: u32) {
+    if x < 0 || x >= 320 || y < 0 || y >= 200 {
+        return
+    }
+    let idx = ((y * 320 + x) * 4).to_u32()
+    let inv = 255 - alpha
+    let nr = (g.out[idx].to_u32() * inv + r.to_u32() * alpha) / 255
+    let ng = (g.out[idx + 1].to_u32() * inv + gg.to_u32() * alpha) / 255
+    let nb = (g.out[idx + 2].to_u32() * inv + b.to_u32() * alpha) / 255
+    g.out[idx] = nr.to_u8()
+    g.out[idx + 1] = ng.to_u8()
+    g.out[idx + 2] = nb.to_u8()
+    g.out[idx + 3] = 255
+}
+
+fn ha_fill_rect(mut g: G, x0: i32, y0: i32, w: i32, h: i32, r: u8, gg: u8, b: u8, alpha: u32) {
+    let dy: i32 = 0
+    while dy < h {
+        let dx: i32 = 0
+        while dx < w {
+            if alpha >= 255 {
+                ha_put_px(mut g, x0 + dx, y0 + dy, r, gg, b, 255)
+            } else {
+                ha_blend_px(mut g, x0 + dx, y0 + dy, r, gg, b, alpha)
+            }
+            dx = dx + 1
+        }
+        dy = dy + 1
+    }
+}
+
+fn ha_stroke_rect(mut g: G, x0: i32, y0: i32, w: i32, h: i32, r: u8, gg: u8, b: u8) {
+    let dx: i32 = 0
+    while dx < w {
+        ha_put_px(mut g, x0 + dx, y0, r, gg, b, 255)
+        ha_put_px(mut g, x0 + dx, y0 + h - 1, r, gg, b, 255)
+        dx = dx + 1
+    }
+    let dy: i32 = 0
+    while dy < h {
+        ha_put_px(mut g, x0, y0 + dy, r, gg, b, 255)
+        ha_put_px(mut g, x0 + w - 1, y0 + dy, r, gg, b, 255)
+        dy = dy + 1
+    }
+}
+
+pub fn render_hud(mut g: G) {
+    // 1. Water tint overlay if eye is underwater
+    if g.in_water != 0 {
+        let wy: i32 = 0
+        while wy < 200 {
+            let wx: i32 = 0
+            while wx < 320 {
+                ha_blend_px(mut g, wx, wy, 20, 75, 165, 85)
+                wx = wx + 1
+            }
+            wy = wy + 1
+        }
+    }
+
+    // 2. Crisp crosshair at center (160, 100)
+    let cx: i32 = 160
+    let cy: i32 = 100
+    let d: i32 = -4
+    while d <= 4 {
+        ha_put_px(mut g, cx + d, cy, 255, 255, 255, 255)
+        ha_put_px(mut g, cx, cy + d, 255, 255, 255, 255)
+        d = d + 1
+    }
+
+    // 3. 9-slot hotbar centered at bottom (y = 178..196)
+    let slot_w: i32 = 18
+    let slot_h: i32 = 18
+    let bar_x: i32 = (320 - 9 * slot_w) / 2
+    let bar_y: i32 = 178
+    let s: u32 = 0
+    while s < 9 {
+        let sx = bar_x + s.to_i32() * slot_w
+        let sy = bar_y
+
+        // Slot background
+        ha_fill_rect(mut g, sx + 1, sy + 1, slot_w - 2, slot_h - 2, 22, 22, 28, 195)
+
+        // Block miniature sampled from g.tex top face (face 0)
+        let blk = g.hotbar[s]
+        if blk > 0 && blk.to_u32() < BLK_COUNT {
+            let tex_base = blk.to_u32() * 3 * 256
+            let py: i32 = 0
+            while py < 12 {
+                let ty = ((py * 16) / 12).to_u32()
+                let px: i32 = 0
+                while px < 12 {
+                    let tx = ((px * 16) / 12).to_u32()
+                    let c = g.tex[tex_base + ty * 16 + tx]
+                    let r = ((c >> 24) & 255).to_u8()
+                    let gg = ((c >> 16) & 255).to_u8()
+                    let b = ((c >> 8) & 255).to_u8()
+                    ha_put_px(mut g, sx + 3 + px, sy + 3 + py, r, gg, b, 255)
+                    px = px + 1
+                }
+                py = py + 1
+            }
+        }
+
+        // Border (highlight selected slot with bright white/gold border)
+        if s == g.sel_slot {
+            ha_stroke_rect(mut g, sx, sy, slot_w, slot_h, 255, 220, 70)
+            ha_stroke_rect(mut g, sx + 1, sy + 1, slot_w - 2, slot_h - 2, 255, 255, 240)
+        } else {
+            ha_stroke_rect(mut g, sx, sy, slot_w, slot_h, 90, 92, 105)
+        }
+
+        s = s + 1
+    }
+
+    // 4. Top-left status indicators
+    // 4a. Tiny sun/moon time bar at (6, 6), 36x5
+    let raw_t = g.day_time - g.day_time.to_i32().to_f32()
+    let t = if raw_t < 0.0 { raw_t + 1.0 } else { raw_t }
+    ha_fill_rect(mut g, 6, 6, 36, 5, 18, 20, 28, 210)
+    ha_stroke_rect(mut g, 6, 6, 36, 5, 95, 100, 115)
+    let fill_w = std.f32.clamp(t * 34.0, 0.0, 34.0).to_i32()
+    if t < 0.5 {
+        if fill_w > 0 {
+            ha_fill_rect(mut g, 7, 7, fill_w, 3, 75, 155, 235, 255)
+        }
+        let pip_x = 7 + std.f32.clamp(t * 31.0, 0.0, 31.0).to_i32()
+        ha_fill_rect(mut g, pip_x, 7, 3, 3, 255, 225, 65, 255)
+    } else {
+        if fill_w > 0 {
+            ha_fill_rect(mut g, 7, 7, fill_w, 3, 45, 50, 95, 255)
+        }
+        let pip_x = 7 + std.f32.clamp(t * 31.0, 0.0, 31.0).to_i32()
+        ha_fill_rect(mut g, pip_x, 7, 3, 3, 205, 220, 255, 255)
+    }
+
+    // 4b. Fly mode badge (blue pixel block if g.fly_mode != 0)
+    if g.fly_mode != 0 {
+        ha_fill_rect(mut g, 6, 14, 8, 8, 35, 140, 255, 255)
+        ha_stroke_rect(mut g, 6, 14, 8, 8, 175, 225, 255)
+        ha_fill_rect(mut g, 8, 16, 4, 4, 120, 205, 255, 255)
+    }
+}
+
+pub fn synth_audio(mut g: G) {
+    let trig = g.sfx_trig
+
+    // Channel 0: SFX_STEP (tag 1) or SFX_JUMP (tag 2)
+    if (trig & SFX_STEP) != 0 {
+        g.sfx_timer[0] = (1 << 16) | 2646
+        g.sfx_phase[0] = 0.0
+    }
+    if (trig & SFX_JUMP) != 0 {
+        g.sfx_timer[0] = (2 << 16) | 4410
+        g.sfx_phase[0] = 0.0
+    }
+
+    // Channel 1: SFX_BREAK (crunchy noise burst)
+    if (trig & SFX_BREAK) != 0 {
+        g.sfx_timer[1] = 4851
+        g.sfx_phase[1] = 0.0
+    }
+
+    // Channel 2: SFX_PLACE (woody pop)
+    if (trig & SFX_PLACE) != 0 {
+        g.sfx_timer[2] = 2205
+        g.sfx_phase[2] = 0.0
+    }
+
+    // Channel 3: SFX_SPLASH (filtered noise)
+    if (trig & SFX_SPLASH) != 0 {
+        g.sfx_timer[3] = 8820
+        g.sfx_phase[3] = 0.0
+    }
+
+    g.sfx_trig = 0
+
+    let sr: f32 = 44100.0
+    let i: u32 = 0
+    while i < AUD_LEN {
+        let mix_l: f32 = 0.0
+        let mix_r: f32 = 0.0
+
+        // Channel 0: STEP / JUMP
+        let t0 = g.sfx_timer[0]
+        let rem0 = t0 & 65535
+        if rem0 > 0 {
+            let tag0 = t0 >> 16
+            if tag0 == 1 {
+                // SFX_STEP: short low thud (140 Hz -> 55 Hz)
+                let env = rem0.to_f32() / 2646.0
+                let freq = 55.0 + 85.0 * env
+                let ph = g.sfx_phase[0] + freq / sr
+                let ph_w = if ph >= 1.0 { ph - 1.0 } else { ph }
+                g.sfx_phase[0] = ph_w
+                let s = ha_fast_sin(ph_w) * env * env * 0.45
+                mix_l = mix_l + s
+                mix_r = mix_r + s
+            } else {
+                // SFX_JUMP: rising chirp (220 Hz -> 620 Hz)
+                let env = rem0.to_f32() / 4410.0
+                let prog = 1.0 - env
+                let freq = 220.0 + 400.0 * prog
+                let ph = g.sfx_phase[0] + freq / sr
+                let ph_w = if ph >= 1.0 { ph - 1.0 } else { ph }
+                g.sfx_phase[0] = ph_w
+                let s = ha_fast_sin(ph_w) * env * 0.35
+                mix_l = mix_l + s
+                mix_r = mix_r + s
+            }
+            let nrem0 = rem0 - 1
+            g.sfx_timer[0] = if nrem0 == 0 { 0 } else { (t0 & 0xFFFF0000) | nrem0 }
+        }
+
+        // Channel 1: SFX_BREAK (crunchy noise burst)
+        let rem1 = g.sfx_timer[1]
+        if rem1 > 0 {
+            let env = rem1.to_f32() / 4851.0
+            if (rem1 & 3) == 0 || rem1 == 4851 {
+                g.sfx_phase[1] = ha_rand_bipolar(mut g)
+            }
+            let s = g.sfx_phase[1] * env * env * 0.55
+            mix_l = mix_l + s
+            mix_r = mix_r + s * 0.92
+            g.sfx_timer[1] = rem1 - 1
+        }
+
+        // Channel 2: SFX_PLACE (woody pop)
+        let rem2 = g.sfx_timer[2]
+        if rem2 > 0 {
+            let env = rem2.to_f32() / 2205.0
+            let freq = 140.0 + 180.0 * env
+            let ph = g.sfx_phase[2] + freq / sr
+            let ph_w = if ph >= 1.0 { ph - 1.0 } else { ph }
+            g.sfx_phase[2] = ph_w
+            let s = ha_fast_sin(ph_w) * env * env * 0.42
+            mix_l = mix_l + s * 0.95
+            mix_r = mix_r + s
+            g.sfx_timer[2] = rem2 - 1
+        }
+
+        // Channel 3: SFX_SPLASH (filtered noise)
+        let rem3 = g.sfx_timer[3]
+        if rem3 > 0 {
+            let env = rem3.to_f32() / 8820.0
+            let n = ha_rand_bipolar(mut g)
+            let lp = g.sfx_phase[3] + 0.14 * (n - g.sfx_phase[3])
+            g.sfx_phase[3] = lp
+            let s = lp * env * 0.65
+            mix_l = mix_l + s
+            mix_r = mix_r + s
+            g.sfx_timer[3] = rem3 - 1
+        }
+
+        g.aud[i * 2] = std.f32.clamp(mix_l, -0.8, 0.8)
+        g.aud[i * 2 + 1] = std.f32.clamp(mix_r, -0.8, 0.8)
+        i = i + 1
+    }
+}

@@ -1,0 +1,148 @@
+namespace bloodcraft
+
+pub const SCR_W: u32 = 320
+pub const SCR_H: u32 = 200
+pub const SCR_PIXELS: u32 = 64000
+
+pub const WORLD_X: u32 = 64
+pub const WORLD_Y: u32 = 48
+pub const WORLD_Z: u32 = 64
+pub const WORLD_VOL: u32 = 196608
+
+pub const AUD_LEN: u32 = 1260
+pub const AUD_FLOATS: u32 = 2520
+
+pub const BLK_AIR: u8 = 0
+pub const BLK_GRASS: u8 = 1
+pub const BLK_DIRT: u8 = 2
+pub const BLK_STONE: u8 = 3
+pub const BLK_SAND: u8 = 4
+pub const BLK_WOOD: u8 = 5
+pub const BLK_LEAVES: u8 = 6
+pub const BLK_WATER: u8 = 7
+pub const BLK_COBBLE: u8 = 8
+pub const BLK_TORCH: u8 = 9
+pub const BLK_SNOW: u8 = 10
+pub const BLK_GLASS: u8 = 11
+pub const BLK_COUNT: u32 = 12
+
+// Key bitmask
+pub const KEY_FWD: u32 = 1
+pub const KEY_BACK: u32 = 2
+pub const KEY_LEFT: u32 = 4
+pub const KEY_RIGHT: u32 = 8
+pub const KEY_JUMP: u32 = 16
+pub const KEY_SNEAK: u32 = 32
+pub const KEY_BREAK: u32 = 64
+pub const KEY_PLACE: u32 = 128
+pub const KEY_FLY: u32 = 256
+pub const KEY_SPRINT: u32 = 512
+pub const KEY_TIME: u32 = 1024
+
+// Sound triggers (bitmask in g.sfx_trig)
+pub const SFX_STEP: u32 = 1
+pub const SFX_BREAK: u32 = 2
+pub const SFX_PLACE: u32 = 4
+pub const SFX_JUMP: u32 = 8
+pub const SFX_SPLASH: u32 = 16
+
+@repr(C)
+@derive(Copy)
+pub struct Particle {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub vx: f32
+    pub vy: f32
+    pub vz: f32
+    pub life: u32
+    pub color: u32
+}
+
+@repr(C)
+pub struct G {
+    // Boot & tick state
+    pub init: u32
+    pub tick_count: u32
+    pub keys_prev: u32
+    pub seed: u32
+
+    // Player state
+    pub px: f32
+    pub py: f32
+    pub pz: f32
+    pub vx: f32
+    pub vy: f32
+    pub vz: f32
+    pub yaw: f32
+    pub pitch: f32
+    pub on_ground: u32
+    pub in_water: u32
+    pub fly_mode: u32
+    pub walk_dist: f32
+
+    // Hotbar & interaction
+    pub hotbar: [u8; 9]
+    pub sel_slot: u32
+    pub hit_valid: u32
+    pub hit_x: i32
+    pub hit_y: i32
+    pub hit_z: i32
+    pub hit_nx: i32
+    pub hit_ny: i32
+    pub hit_nz: i32
+    pub hit_dist: f32
+    pub break_cd: u32
+    pub place_cd: u32
+
+    // Day/night & environment
+    pub day_time: f32
+    pub sfx_trig: u32
+    pub sfx_phase: [f32; 4]
+    pub sfx_timer: [u32; 4]
+
+    // Particles
+    pub particles: [Particle; 32]
+    pub part_cursor: u32
+
+    // Procedural textures: 12 blocks * 3 faces (0=top,1=side,2=bot) * 16*16 u32 RGBA
+    pub tex: [u32; 9216]
+
+    // Voxel world (64 * 48 * 64)
+    pub world: [u8; 196608]
+
+    // Framebuffer (320 * 200 RGBA u8) and audio (1260 * 2 f32 stereo)
+    pub out: [u8; 256000]
+    pub aud: [f32; 2520]
+}
+
+pub fn world_idx(x: i32, y: i32, z: i32) -> i32 {
+    x + z * 64 + y * 4096
+}
+
+pub fn in_bounds(x: i32, y: i32, z: i32) -> bool {
+    x >= 0 && x < 64 && y >= 0 && y < 48 && z >= 0 && z < 64
+}
+
+pub fn get_block(g: G, x: i32, y: i32, z: i32) -> u8 {
+    if !in_bounds(x, y, z) {
+        return BLK_AIR
+    }
+    let idx = world_idx(x, y, z)
+    g.world[idx.to_u32()]
+}
+
+pub fn set_block(mut g: G, x: i32, y: i32, z: i32, blk: u8) {
+    if in_bounds(x, y, z) {
+        let idx = world_idx(x, y, z)
+        g.world[idx.to_u32()] = blk
+    }
+}
+
+pub fn is_solid(blk: u8) -> bool {
+    blk != BLK_AIR && blk != BLK_WATER
+}
+
+pub fn is_opaque(blk: u8) -> bool {
+    blk != BLK_AIR && blk != BLK_WATER && blk != BLK_GLASS
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "bloodcraft"
+    version: "0.1.0"
+    entry: "bloodcraft.main"
+    ffi: .Some { value: Ffi { symbols: ["tick"] } }
+}
