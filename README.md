@@ -94,10 +94,14 @@ blood bench
 PORT=9121 node serve.js
 # Open http://localhost:9121/
 
-# 6. Native benchmark and raw video dump
+# 6. Native benchmark, raw video dump, and scripted gameplay video
 ./bloodcraft_native --bench 60
 ./bloodcraft_native --dump preview.raw 35
+clang -O3 bot_gameplay.c libbloodcraft.a -o bot_gameplay -lpthread -lm
+./bot_gameplay gameplay.rgb gameplay.aud
 ```
+
+See [`bloodcraft_gameplay.mp4`](bloodcraft_gameplay.mp4) for a 15-second 35 FPS capture (with synthesized stereo audio) recorded directly from `bot_gameplay`.
 
 ## Measured Performance
 
