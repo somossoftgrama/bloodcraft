@@ -8,10 +8,6 @@ pub fn tick(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
         g.init = 1
     }
     g.tick_count = g.tick_count + 1
-    g.day_time = g.day_time + 0.0003333333
-    if g.day_time >= 1.0 {
-        g.day_time = g.day_time - 1.0
-    }
     step_physics(mut g, keys, dyaw, dpitch, slot)
     if g.light_dirty != 0 {
         rebuild_light(mut g)

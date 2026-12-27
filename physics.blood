@@ -281,19 +281,19 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
         }
     }
 
-    let dt_day: f32 = if (keys & KEY_TIME) != 0 { 0.01 } else { 0.0002 }
+    let dt_day: f32 = if (keys & KEY_TIME) != 0 { 0.004 } else { 0.000015873 }
     g.day_time = g.day_time + dt_day
     if g.day_time >= 1.0 {
         g.day_time = g.day_time - 1.0
     }
 
-    // Movement vectors from yaw
+    // Movement vectors from yaw (matching render.blood camera basis)
     let sin_y = std.f32.sin(g.yaw)
     let cos_y = std.f32.cos(g.yaw)
     let fwd_x = sin_y
     let fwd_z = cos_y
-    let right_x = -cos_y
-    let right_z = sin_y
+    let right_x = cos_y
+    let right_z = -sin_y
 
     let move_fwd: f32 = 0.0
     if (keys & KEY_FWD) != 0 {
