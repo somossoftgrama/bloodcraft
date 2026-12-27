@@ -138,15 +138,18 @@ const memI32 = new Int32Array(memory.buffer)
 const memF32 = new Float32Array(memory.buffer)
 const snd = new Float32Array(memory.buffer, G + AUD_OFF, 2520)
 
-function runSoftwareFallback() {
-  cv.width = 320
-  cv.height = 200
-  cv.style.imageRendering = 'pixelated'
+function runSoftwareFallback(reason) {
+  const swCv = document.createElement('canvas')
+  swCv.id = 'cv'
+  swCv.width = 320
+  swCv.height = 200
+  swCv.style.cssText = 'width:100%;height:100%;display:block;cursor:crosshair;touch-action:none;image-rendering:pixelated'
+  cv.replaceWith(swCv)
   document.getElementById('crosshair').style.display = 'none'
   hotbarEl.style.display = 'none'
-  const cx = cv.getContext('2d')
+  const cx = swCv.getContext('2d')
   const pic = new ImageData(new Uint8ClampedArray(memory.buffer, G + OUT_OFF, 320 * 200 * 4), 320, 200)
-  statusEl.textContent = 'Software 2D (WebGL2 off)'
+  statusEl.textContent = reason || 'Software 2D (WebGL2 off)'
   let prev = performance.now(), owed = 0, frames = 0, last = prev
   function swLoop(now) {
     const dt = Math.min(now - prev, 50)
@@ -835,9 +838,9 @@ const heldModelM = new Float32Array(16)
 const heldProjM = new Float32Array(16)
 const heldMvpM = new Float32Array(16)
 
-// --- Resize to native devicePixelRatio ---
+// --- Resize to native devicePixelRatio (capped at 1.5 for GPU stability) ---
 function resizeCanvas() {
-  const dpr = window.devicePixelRatio || 1
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
   const w = Math.max(1, Math.floor(cv.clientWidth * dpr))
   const h = Math.max(1, Math.floor(cv.clientHeight * dpr))
   if (cv.width !== w || cv.height !== h) {
@@ -1286,7 +1289,15 @@ let owed = 0
 let fpsFrames = 0
 let fpsLast = prevTime
 
+let glLost = false
+cv.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault()
+  glLost = true
+  runSoftwareFallback('WebGL2 lost -> Software 2D')
+})
+
 function loop(now) {
+  if (glLost) return
   const dt = Math.min(now - prevTime, 50)
   owed = Math.min(owed + dt * 0.035, 1.5)
   prevTime = now
@@ -1323,8 +1334,12 @@ function loop(now) {
     }
   }
 
-  if (texUploaded) {
-    renderScene(now * 0.001)
+  if (texUploaded && !glLost) {
+    try {
+      renderScene(now * 0.001)
+    } catch (err) {
+      statusEl.textContent = 'GL err: ' + (err && err.message ? err.message : err)
+    }
   }
 
   fpsFrames += 1
