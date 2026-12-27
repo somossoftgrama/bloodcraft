@@ -512,6 +512,8 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         break_prog: 0,
         day_time: 0.0,
         light_dirty: 1,
+        demo_mode: 0u32,
+        demo_t: 0u32,
         step_mat: 0,
         sfx_trig: 0,
         sfx_phase: [0.0; 4],

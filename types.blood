@@ -38,6 +38,7 @@ pub const KEY_PLACE: u32 = 128
 pub const KEY_FLY: u32 = 256
 pub const KEY_SPRINT: u32 = 512
 pub const KEY_TIME: u32 = 1024
+pub const KEY_DEMO: u32 = 2048
 
 // Sound triggers (bitmask in g.sfx_trig)
 pub const SFX_STEP: u32 = 1
@@ -101,6 +102,8 @@ pub struct G {
     // Day/night & environment
     pub day_time: f32
     pub light_dirty: u32
+    pub demo_mode: u32
+    pub demo_t: u32
     pub step_mat: u32
     pub sfx_trig: u32
     pub sfx_phase: [f32; 4]

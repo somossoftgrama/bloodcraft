@@ -475,6 +475,36 @@ fn voxel_ao(g: G, ax: i32, ay: i32, az: i32, hit_nx: i32, hit_ny: i32, u: f32, v
     1.0 - (ao_u + ao_v) * 0.175
 }
 
+fn texel_lum(texel: u32) -> f32 {
+    let r = ((texel >> 24) & 255u32).to_f32()
+    let g = ((texel >> 16) & 255u32).to_f32()
+    let b = ((texel >> 8) & 255u32).to_f32()
+    (r * 0.299 + g * 0.587 + b * 0.114) / 255.0
+}
+
+fn in_sunlight(g: G, px: f32, py: f32, pz: f32, sx_n: f32, sy_n: f32, sz_n: f32) -> bool {
+    let cx = px
+    let cy = py
+    let cz = pz
+    let step: u32 = 0
+    while step < 6u32 {
+        cx = cx + sx_n * 1.15
+        cy = cy + sy_n * 1.15
+        cz = cz + sz_n * 1.15
+        let bx = std.f32.floor(cx).to_i32()
+        let by = std.f32.floor(cy).to_i32()
+        let bz = std.f32.floor(cz).to_i32()
+        if by >= 48 {
+            return true
+        }
+        if is_opaque(get_block(g, bx, by, bz)) {
+            return false
+        }
+        step = step + 1u32
+    }
+    true
+}
+
 pub fn render_world(mut g: G) {
     let bob = if g.on_ground != 0u32 { std.f32.sin(g.bob_phase) * 0.045 } else { 0.0 }
     let ox = g.px
@@ -552,6 +582,10 @@ pub fn render_world(mut g: G) {
             let water_g: f32 = 0.0
             let water_b: f32 = 0.0
             let water_t: f32 = 48.0
+            let water_hx: f32 = 0.0
+            let water_hy: f32 = 0.0
+            let water_hz: f32 = 0.0
+            let phase = tick_f * 0.14
 
             // Fast sky early-exit when camera is above world and ray points upward
             if !(oy > 47.0 && dy >= 0.0) {
@@ -578,8 +612,6 @@ pub fn render_world(mut g: G) {
                 } else {
                     (oz - vz.to_f32()) * t_delta_z
                 }
-
-                let phase = tick_f * 0.14
 
                 let steps: u32 = 0
                 while steps < 144u32 {
@@ -621,6 +653,9 @@ pub fn render_world(mut g: G) {
                             let hx = ox + dx * cur_t
                             let hy = oy + dy * cur_t
                             let hz = oz + dz * cur_t
+                            water_hx = hx
+                            water_hy = hy
+                            water_hz = hz
                             let u: f32 = 0.0
                             let v: f32 = 0.0
                             let face: u32 = 1u32
@@ -704,9 +739,9 @@ pub fn render_world(mut g: G) {
             let out_r: f32 = 0.0
             let out_g: f32 = 0.0
             let out_b: f32 = 0.0
+            let ray_dot_sun = dx * sx_n + dy * sy_n + dz * sz_n
 
             if hit_blk == BLK_AIR {
-                let ray_dot_sun = dx * sx_n + dy * sy_n + dz * sz_n
                 let (sky_r, sky_g, sky_b) = living_sky(ox, oy, oz, dx, dy, dz, sun_h, ray_dot_sun, ambient, tick_f)
                 out_r = sky_r
                 out_g = sky_g
@@ -766,6 +801,23 @@ pub fn render_world(mut g: G) {
                     0.8
                 } else {
                     0.68
+                }
+
+                // Procedural Bump / Relief Shading for close opaque hits
+                if hit_t < 18.0 && is_opaque(hit_blk) {
+                    let tx_p = (tx + 1u32) & 15u32
+                    let tx_m = (tx + 15u32) & 15u32
+                    let ty_p = (ty + 1u32) & 15u32
+                    let ty_m = (ty + 15u32) & 15u32
+                    let lum_xp = texel_lum(g.tex[face_base + ty * 16u32 + tx_p])
+                    let lum_xm = texel_lum(g.tex[face_base + ty * 16u32 + tx_m])
+                    let lum_yp = texel_lum(g.tex[face_base + ty_p * 16u32 + tx])
+                    let lum_ym = texel_lum(g.tex[face_base + ty_m * 16u32 + tx])
+                    let dh_u = lum_xp - lum_xm
+                    let dh_v = lum_yp - lum_ym
+                    let relief_fade = std.f32.clamp(1.0 - hit_t / 18.0, 0.0, 1.0)
+                    let bump = std.f32.clamp((dh_u * 0.7 + dh_v * 0.9) * 0.65, -0.14, 0.14) * relief_fade
+                    dir_shade = std.f32.clamp(dir_shade + bump, 0.35, 1.12)
                 }
 
                 let shade: f32 = 1.0
@@ -859,9 +911,111 @@ pub fn render_world(mut g: G) {
                 let wr_f = std.f32.lerp(water_r, hor_r, wfog2)
                 let wg_f = std.f32.lerp(water_g, hor_g, wfog2)
                 let wb_f = std.f32.lerp(water_b, hor_b, wfog2)
-                out_r = std.f32.lerp(out_r, wr_f, w_alpha)
-                out_g = std.f32.lerp(out_g, wg_f, w_alpha)
-                out_b = std.f32.lerp(out_b, wb_f, w_alpha)
+                let refr_r = std.f32.lerp(out_r, wr_f, w_alpha)
+                let refr_g = std.f32.lerp(out_g, wg_f, w_alpha)
+                let refr_b = std.f32.lerp(out_b, wb_f, w_alpha)
+
+                // Ray-traced Water Reflections across animated ripple normal
+                let w_nx = std.f32.sin(water_hx * 4.5 + phase) * 0.06
+                let w_nz = std.f32.cos(water_hz * 4.5 + phase * 1.15) * 0.06
+                let w_nlen = std.f32.sqrt(w_nx * w_nx + 1.0 + w_nz * w_nz)
+                let rnx = w_nx / w_nlen
+                let rny = 1.0 / w_nlen
+                let rnz = w_nz / w_nlen
+                let r_dot_n = dx * rnx + dy * rny + dz * rnz
+                let rx_d = dx - 2.0 * r_dot_n * rnx
+                let ry_d = std.f32.abs(dy - 2.0 * r_dot_n * rny) + 0.02
+                let rz_d = dz - 2.0 * r_dot_n * rnz
+                let r_len = std.f32.sqrt(rx_d * rx_d + ry_d * ry_d + rz_d * rz_d)
+                let rdx_n = rx_d / r_len
+                let rdy_n = ry_d / r_len
+                let rdz_n = rz_d / r_len
+
+                let ref_r: f32 = 0.0
+                let ref_g: f32 = 0.0
+                let ref_b: f32 = 0.0
+                let ref_hit = false
+                let rmx = water_hx
+                let rmy = water_hy + 0.05
+                let rmz = water_hz
+                let r_step: u32 = 0
+                while r_step < 16u32 {
+                    rmx = rmx + rdx_n * 0.85
+                    rmy = rmy + rdy_n * 0.85
+                    rmz = rmz + rdz_n * 0.85
+                    let rbx = std.f32.floor(rmx).to_i32()
+                    let rby = std.f32.floor(rmy).to_i32()
+                    let rbz = std.f32.floor(rmz).to_i32()
+                    if rby >= 48 || rbx < 0 || rbx >= 64 || rbz < 0 || rbz >= 64 {
+                        break
+                    }
+                    let rblk = get_block(g, rbx, rby, rbz)
+                    if rblk != BLK_AIR && rblk != BLK_WATER {
+                        let r_u = std.f32.fract(rmx + rmz)
+                        let r_v = 1.0 - std.f32.fract(rmy)
+                        let r_face: u32 = if (rmy - rby.to_f32()) > 0.8 { 0u32 } else { 1u32 }
+                        let r_tx = clamp_i32((r_u * 16.0).to_i32(), 0, 15).to_u32()
+                        let r_ty = clamp_i32((r_v * 16.0).to_i32(), 0, 15).to_u32()
+                        let r_texel = g.tex[(rblk.to_u32() * 3u32 + r_face) * 256u32 + r_ty * 16u32 + r_tx]
+                        let r_tr = ((r_texel >> 24) & 255u32).to_f32()
+                        let r_tg = ((r_texel >> 16) & 255u32).to_f32()
+                        let r_tb = ((r_texel >> 8) & 255u32).to_f32()
+                        let (r_light, _r_warm) = sample_light(g, rbx, rby + 1, rbz, ambient)
+                        let r_shade = if rblk == BLK_TORCH { 1.15 } else { r_light * 0.85 }
+                        ref_r = r_tr * r_shade
+                        ref_g = r_tg * r_shade
+                        ref_b = r_tb * r_shade
+                        ref_hit = true
+                        break
+                    }
+                    r_step = r_step + 1u32
+                }
+
+                if !ref_hit {
+                    let ref_dot_sun = rdx_n * sx_n + rdy_n * sy_n + rdz_n * sz_n
+                    let (sky_rr, sky_rg, sky_rb) = living_sky(water_hx, water_hy, water_hz, rdx_n, rdy_n, rdz_n, sun_h, ref_dot_sun, ambient, tick_f)
+                    ref_r = sky_rr
+                    ref_g = sky_rg
+                    ref_b = sky_rb
+                }
+
+                let abs_dy = std.f32.abs(dy)
+                let fresnel = std.f32.clamp(0.28 + 0.55 * (1.0 - abs_dy) * (1.0 - abs_dy), 0.25, 0.82)
+                let ref_rf = std.f32.lerp(ref_r, hor_r, wfog2)
+                let ref_gf = std.f32.lerp(ref_g, hor_g, wfog2)
+                let ref_bf = std.f32.lerp(ref_b, hor_b, wfog2)
+                out_r = std.f32.lerp(refr_r, ref_rf, fresnel)
+                out_g = std.f32.lerp(refr_g, ref_gf, fresnel)
+                out_b = std.f32.lerp(refr_b, ref_bf, fresnel)
+            }
+
+            // Volumetric God Rays (day / golden hour)
+            if ambient > 0.22 && !cam_in_water {
+                let sun_align = std.f32.clamp(ray_dot_sun, 0.0, 1.0)
+                if sun_align > 0.05 {
+                    let eff_t = if has_water && water_t < hit_t { water_t } else { hit_t }
+                    if eff_t > 0.5 {
+                        let sunlit: f32 = 0.0
+                        let t0 = if 3.0 < eff_t { 3.0 } else { eff_t * 0.35 }
+                        if in_sunlight(g, ox + dx * t0, oy + dy * t0, oz + dz * t0, sx_n, sy_n, sz_n) {
+                            sunlit = sunlit + 1.0
+                        }
+                        let t1 = if 7.5 < eff_t { 7.5 } else { eff_t * 0.65 }
+                        if in_sunlight(g, ox + dx * t1, oy + dy * t1, oz + dz * t1, sx_n, sy_n, sz_n) {
+                            sunlit = sunlit + 1.0
+                        }
+                        let t2 = if 13.0 < eff_t { 13.0 } else { eff_t * 0.92 }
+                        if in_sunlight(g, ox + dx * t2, oy + dy * t2, oz + dz * t2, sx_n, sy_n, sz_n) {
+                            sunlit = sunlit + 1.0
+                        }
+                        let dist_fade = std.f32.clamp(eff_t / 13.0, 0.2, 1.0)
+                        let golden = std.f32.clamp(1.3 - std.f32.abs(sun_h) * 1.1, 0.45, 1.0)
+                        let scatter = (sunlit / 3.0) * (sun_align * sun_align) * dist_fade * golden * 0.38
+                        out_r = out_r + 255.0 * scatter
+                        out_g = out_g + 205.0 * scatter
+                        out_b = out_b + 115.0 * scatter
+                    }
+                }
             }
 
             if cam_in_water {

@@ -49,6 +49,8 @@ fn make_g_vec() -> Vec<G> {
         break_prog: 0u32,
         day_time: 0.25f32,
         light_dirty: 0u32,
+        demo_mode: 0u32,
+        demo_t: 0u32,
         step_mat: 0u32,
         sfx_trig: 0u32,
         sfx_phase: [0.0f32; 4],
@@ -190,6 +192,45 @@ test "fuzz physics stays in bounds" (seed: u64, mut random: std.Tape) {
         assert g[0].py >= 0.0f32 && g[0].py < 48.0f32
         assert g[0].pz >= 0.0f32 && g[0].pz < 64.0f32
     }
+}
+
+test "demo camera toggle, orbit, and exit" {
+    let g = make_g_vec()
+    init_world(mut g[0], 42u32)
+
+    // Edge-trigger KEY_DEMO on
+    step_physics(mut g[0], KEY_DEMO, 0.0f32, 0.0f32, 0u32)
+    assert g[0].demo_mode == 1u32
+    assert g[0].demo_t == 1u32
+
+    // Holding KEY_DEMO does not toggle off
+    step_physics(mut g[0], KEY_DEMO, 0.0f32, 0.0f32, 0u32)
+    assert g[0].demo_mode == 1u32
+    assert g[0].demo_t == 2u32
+
+    // Release KEY_DEMO, advance orbit
+    step_physics(mut g[0], 0u32, 0.0f32, 0.0f32, 0u32)
+    assert g[0].demo_mode == 1u32
+    assert g[0].demo_t == 3u32
+    let dx = g[0].px - 32.0f32
+    let dz = g[0].pz - 32.0f32
+    let r_sq = dx * dx + dz * dz
+    assert r_sq > 190.0f32 && r_sq < 200.0f32
+    assert g[0].py >= 2.0f32 && g[0].py < 48.0f32
+
+    // Movement key exits demo mode
+    step_physics(mut g[0], KEY_FWD, 0.0f32, 0.0f32, 0u32)
+    assert g[0].demo_mode == 0u32
+
+    // Re-enter demo mode resets demo_t to 0 before advancing to 1
+    step_physics(mut g[0], KEY_DEMO, 0.0f32, 0.0f32, 0u32)
+    assert g[0].demo_mode == 1u32
+    assert g[0].demo_t == 1u32
+
+    // Edge-trigger KEY_DEMO off
+    step_physics(mut g[0], 0u32, 0.0f32, 0.0f32, 0u32)
+    step_physics(mut g[0], KEY_DEMO, 0.0f32, 0.0f32, 0u32)
+    assert g[0].demo_mode == 0u32
 }
 
 // 4. Benchmarks

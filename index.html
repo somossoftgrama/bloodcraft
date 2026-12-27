@@ -14,6 +14,8 @@
   #bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
   button{background:#1f2430;color:#eceff4;border:1px solid #4c566a;padding:4px 10px;font:12px ui-monospace,monospace;cursor:pointer;border-radius:3px}
   button:hover{background:#2e3440;border-color:#88c0d0}
+  #btnDemo{border-color:#5e81ac;color:#88c0d0}
+  #btnDemo:hover{background:#252c3a;border-color:#88c0d0;color:#eceff4}
   #fps{color:#88c0d0;min-width:56px;text-align:center}
   #status{color:#a3be8c;min-width:110px;text-align:center}
   #help{color:#81a1c1;text-align:center;font-size:11px}
@@ -43,11 +45,12 @@
     <button id="btnExport">Export .bcworld</button>
     <button id="btnImport">Import .bcworld</button>
     <button id="btnTouch">Touch</button>
+    <button id="btnDemo">Demo Cam (C)</button>
     <input id="fileIn" type="file" accept=".bcworld" hidden>
     <span id="fps">-- fps</span>
     <span id="status">Loading...</span>
   </div>
-  <div id="help">Click canvas for Pointer Lock | WASD move | Space jump | Shift sneak | F fly | R sprint | T time | 1-9/Wheel slot | LMB break | RMB place</div>
+  <div id="help">Click canvas for Pointer Lock | WASD move | Space jump | Shift sneak | F fly | R sprint | T time | (C) Demo | 1-9/Wheel slot | LMB break | RMB place</div>
 </div>
 
 <div id="touch">
@@ -76,7 +79,7 @@
 </div>
 
 <script type="module">
-const OUT_OFF=431288,AUD_OFF=831288,WORLD_OFF=38072,PX_OFF=16,SIZE=841368
+const OUT_OFF=431296,AUD_OFF=831296,WORLD_OFF=38080,PX_OFF=16,SIZE=841376
 const PLAYER_BYTES = 64
 const WORLD_BYTES = 196608
 const SAVE_BYTES = 4 + PLAYER_BYTES + WORLD_BYTES
@@ -108,18 +111,20 @@ const K = {
   KeyA: 4, ArrowLeft: 4,
   KeyD: 8, ArrowRight: 8,
   Space: 16,
-  ShiftLeft: 32, ShiftRight: 32, KeyC: 32,
+  ShiftLeft: 32, ShiftRight: 32,
   KeyQ: 64,
   KeyE: 128,
   KeyF: 256,
   KeyR: 512,
   KeyT: 1024,
+  KeyC: 2048,
 }
 
 const ac = new AudioContext({ sampleRate: 44100 })
 const down = new Map()
 const touchMasks = new Map()
 let tap = 0
+let demoPulse = 0
 let dyaw = 0
 let dpitch = 0
 let curSlot = 0
@@ -260,6 +265,11 @@ document.getElementById('btnTouch').onclick = () => {
   document.body.classList.toggle('touch-off', showing)
 }
 
+document.getElementById('btnDemo').onclick = () => {
+  demoPulse = 1
+  if (ac.state === 'suspended') ac.resume()
+}
+
 function packWorld() {
   const buf = new Uint8Array(SAVE_BYTES)
   buf[0] = 66; buf[1] = 67; buf[2] = 87; buf[3] = 49 // "BCW1"
@@ -334,6 +344,7 @@ function loop(now) {
   while (owed >= 1) {
     owed -= 1
     let keys = tap
+    if (demoPulse) { keys |= 2048; demoPulse = 0 }
     for (const v of down.values()) keys |= v
     for (const v of touchMasks.values()) keys |= v
     tick(G, keys, dyaw, dpitch, pendingSlot)

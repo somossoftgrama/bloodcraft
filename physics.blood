@@ -209,12 +209,76 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
         g.sel_slot = (g.sel_slot + 8) % 9
     }
 
-    // Edge-triggered fly toggle & time advance
+    // Edge-triggered fly & demo toggles
     let keys_edge = keys & (keys ^ g.keys_prev)
     if (keys_edge & KEY_FLY) != 0 {
         g.fly_mode = if g.fly_mode == 0 { 1 } else { 0 }
     }
+    if (keys_edge & KEY_DEMO) != 0 {
+        if g.demo_mode == 0 {
+            g.demo_mode = 1
+            g.demo_t = 0
+        } else {
+            g.demo_mode = 0
+        }
+    }
     g.keys_prev = keys
+
+    // Cinematic demo camera mode
+    if g.demo_mode != 0 {
+        let exit_mask = KEY_FWD | KEY_BACK | KEY_LEFT | KEY_RIGHT | KEY_BREAK | KEY_PLACE
+        if (keys & exit_mask) != 0 {
+            g.demo_mode = 0
+        } else {
+            g.demo_t = g.demo_t + 1
+            let t = g.demo_t.to_f32()
+            let angle = t * 0.015
+            let radius: f32 = 14.0
+            g.px = 32.0 + std.f32.cos(angle) * radius
+            g.pz = 32.0 + std.f32.sin(angle) * radius
+
+            let bx = std.f32.floor(g.px).to_i32()
+            let bz = std.f32.floor(g.pz).to_i32()
+            let gy: i32 = 0
+            let scan_y: i32 = 47
+            while scan_y >= 0 {
+                if get_block(g, bx, scan_y, bz) != BLK_AIR {
+                    gy = scan_y + 1
+                    break
+                }
+                scan_y = scan_y - 1
+            }
+
+            let target_py = 24.5 + std.f32.sin(t * 0.025) * 3.5
+            let min_py = gy.to_f32() + 2.0
+            if target_py < min_py {
+                target_py = min_py
+            }
+            if target_py > 46.0 {
+                target_py = 46.0
+            }
+            g.py = target_py
+            g.vx = 0.0
+            g.vy = 0.0
+            g.vz = 0.0
+            g.on_ground = 0
+            g.in_water = 0
+            g.hand_swing = 0.0
+            g.break_prog = 0
+
+            let to_x = 32.0 - g.px
+            let to_z = 32.0 - g.pz
+            let look_y = 20.5 + std.f32.sin(t * 0.018) * 1.5
+            let to_y = look_y - (g.py + 1.62)
+            let horiz = std.f32.sqrt(to_x * to_x + to_z * to_z)
+            g.yaw = std.f32.atan2(to_x, to_z)
+            g.pitch = std.f32.clamp(std.f32.atan2(to_y, horiz), -1.5, 1.5)
+
+            g.day_time = 0.30 + 0.26 * std.f32.sin(t * 0.012)
+            update_aim(mut g)
+            return
+        }
+    }
 
     let dt_day: f32 = if (keys & KEY_TIME) != 0 { 0.01 } else { 0.0002 }
     g.day_time = g.day_time + dt_day
