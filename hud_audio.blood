@@ -201,9 +201,18 @@ pub fn render_hud(mut g: G) {
 pub fn synth_audio(mut g: G) {
     let trig = g.sfx_trig
 
-    // Channel 0: SFX_STEP (tag 1) or SFX_JUMP (tag 2)
+    // Channel 0: SFX_STEP (tag 1=default, 3=sand, 4=stone/cobble, 5=wood) or SFX_JUMP (tag 2)
     if (trig & SFX_STEP) != 0 {
-        g.sfx_timer[0] = (1 << 16) | 2646
+        let mat = g.step_mat
+        if mat == BLK_SAND.to_u32() {
+            g.sfx_timer[0] = (3 << 16) | 2646
+        } else if mat == BLK_STONE.to_u32() || mat == BLK_COBBLE.to_u32() {
+            g.sfx_timer[0] = (4 << 16) | 1764
+        } else if mat == BLK_WOOD.to_u32() {
+            g.sfx_timer[0] = (5 << 16) | 2205
+        } else {
+            g.sfx_timer[0] = (1 << 16) | 2646
+        }
         g.sfx_phase[0] = 0.0
     }
     if (trig & SFX_JUMP) != 0 {
@@ -243,13 +252,43 @@ pub fn synth_audio(mut g: G) {
         if rem0 > 0 {
             let tag0 = t0 >> 16
             if tag0 == 1 {
-                // SFX_STEP: short low thud (140 Hz -> 55 Hz)
+                // SFX_STEP default (grass/dirt/etc.): soft low thud (140 Hz -> 55 Hz)
                 let env = rem0.to_f32() / 2646.0
                 let freq = 55.0 + 85.0 * env
                 let ph = g.sfx_phase[0] + freq / sr
                 let ph_w = if ph >= 1.0 { ph - 1.0 } else { ph }
                 g.sfx_phase[0] = ph_w
                 let s = ha_fast_sin(ph_w) * env * env * 0.45
+                mix_l = mix_l + s
+                mix_r = mix_r + s
+            } else if tag0 == 3 {
+                // SFX_STEP sand: soft noisy crunch
+                let env = rem0.to_f32() / 2646.0
+                let n = ha_rand_bipolar(mut g)
+                let lp = g.sfx_phase[0] + 0.45 * (n - g.sfx_phase[0])
+                g.sfx_phase[0] = lp
+                let s = lp * env * env * 0.38
+                mix_l = mix_l + s
+                mix_r = mix_r + s
+            } else if tag0 == 4 {
+                // SFX_STEP stone/cobble: crisp higher-pitched stone tap (740 Hz -> 320 Hz)
+                let env = rem0.to_f32() / 1764.0
+                let freq = 320.0 + 420.0 * env * env
+                let ph = g.sfx_phase[0] + freq / sr
+                let ph_w = if ph >= 1.0 { ph - 1.0 } else { ph }
+                g.sfx_phase[0] = ph_w
+                let s = ha_fast_sin(ph_w) * env * env * env * 0.42
+                mix_l = mix_l + s
+                mix_r = mix_r + s
+            } else if tag0 == 5 {
+                // SFX_STEP wood: warm hollow mid knock (300 Hz -> 165 Hz)
+                let env = rem0.to_f32() / 2205.0
+                let freq = 165.0 + 135.0 * env
+                let ph = g.sfx_phase[0] + freq / sr
+                let ph_w = if ph >= 1.0 { ph - 1.0 } else { ph }
+                g.sfx_phase[0] = ph_w
+                let tone = 0.85 * ha_fast_sin(ph_w) + 0.15 * ha_fast_sin(ph_w * 2.0)
+                let s = tone * env * env * 0.45
                 mix_l = mix_l + s
                 mix_r = mix_r + s
             } else {

@@ -207,6 +207,111 @@ fn build_shelter(mut g: G, cx: i32, sy: i32, cz: i32) {
     set_block(mut g, cx + 1, sy + 2, cz + 1, BLK_TORCH)
 }
 
+pub fn rebuild_light(mut g: G) {
+    // 1. Sky light pass: sweep y from 47 down to 0 for each (x, z)
+    let z: i32 = 0
+    while z < 64 {
+        let x: i32 = 0
+        while x < 64 {
+            let sky: u8 = 15
+            let y: i32 = 47
+            while y >= 0 {
+                let idx = (x + z * 64 + y * 4096).to_u32()
+                let blk = g.world[idx]
+                if is_opaque(blk) {
+                    sky = 0
+                } else if blk == BLK_WATER {
+                    if sky >= 2 {
+                        sky = sky - 2
+                    } else {
+                        sky = 0
+                    }
+                }
+                g.light[idx] = sky << 4
+                y = y - 1
+            }
+            x = x + 1
+        }
+        z = z + 1
+    }
+
+    // 2. Block/torch light seed: scan world for BLK_TORCH, set low nibble to 14
+    let i: u32 = 0
+    while i < WORLD_VOL {
+        if g.world[i] == BLK_TORCH {
+            g.light[i] = (g.light[i] & 240u8) | 14u8
+        }
+        i = i + 1
+    }
+
+    // 3. Fast 3D relaxation (4 iterations over y=1..46, z=1..62, x=1..62)
+    let iter: i32 = 0
+    while iter < 4 {
+        let ry: i32 = 1
+        while ry <= 46 {
+            let y_off = ry * 4096
+            let rz: i32 = 1
+            while rz <= 62 {
+                let zy_off = y_off + rz * 64
+                let rx: i32 = 1
+                while rx <= 62 {
+                    let idx = (zy_off + rx).to_u32()
+                    let blk = g.world[idx]
+                    if !is_opaque(blk) {
+                        let cur = g.light[idx]
+                        let best_sky = (cur >> 4) & 15u8
+                        let best_blk = cur & 15u8
+
+                        let n0 = g.light[idx - 1]
+                        let n0_s = (n0 >> 4) & 15u8
+                        let n0_b = n0 & 15u8
+                        if n0_s > best_sky + 1u8 { best_sky = n0_s - 1u8 }
+                        if n0_b > best_blk + 1u8 { best_blk = n0_b - 1u8 }
+
+                        let n1 = g.light[idx + 1]
+                        let n1_s = (n1 >> 4) & 15u8
+                        let n1_b = n1 & 15u8
+                        if n1_s > best_sky + 1u8 { best_sky = n1_s - 1u8 }
+                        if n1_b > best_blk + 1u8 { best_blk = n1_b - 1u8 }
+
+                        let n2 = g.light[idx - 64]
+                        let n2_s = (n2 >> 4) & 15u8
+                        let n2_b = n2 & 15u8
+                        if n2_s > best_sky + 1u8 { best_sky = n2_s - 1u8 }
+                        if n2_b > best_blk + 1u8 { best_blk = n2_b - 1u8 }
+
+                        let n3 = g.light[idx + 64]
+                        let n3_s = (n3 >> 4) & 15u8
+                        let n3_b = n3 & 15u8
+                        if n3_s > best_sky + 1u8 { best_sky = n3_s - 1u8 }
+                        if n3_b > best_blk + 1u8 { best_blk = n3_b - 1u8 }
+
+                        let n4 = g.light[idx - 4096]
+                        let n4_s = (n4 >> 4) & 15u8
+                        let n4_b = n4 & 15u8
+                        if n4_s > best_sky + 1u8 { best_sky = n4_s - 1u8 }
+                        if n4_b > best_blk + 1u8 { best_blk = n4_b - 1u8 }
+
+                        let n5 = g.light[idx + 4096]
+                        let n5_s = (n5 >> 4) & 15u8
+                        let n5_b = n5 & 15u8
+                        if n5_s > best_sky + 1u8 { best_sky = n5_s - 1u8 }
+                        if n5_b > best_blk + 1u8 { best_blk = n5_b - 1u8 }
+
+                        g.light[idx] = (best_sky << 4) | best_blk
+                    }
+                    rx = rx + 1
+                }
+                rz = rz + 1
+            }
+            ry = ry + 1
+        }
+        iter = iter + 1
+    }
+
+    g.light_dirty = 0
+}
+
 pub fn init_world(mut g: G, seed: u32) {
     g.seed = seed
 
@@ -366,6 +471,10 @@ pub fn init_world(mut g: G, seed: u32) {
         BLK_TORCH,
         BLK_GLASS,
     ]
+
+    // 8. Build initial lightmap
+    rebuild_light(mut g)
+    g.light_dirty = 0
 }
 
 test "init_world generates deterministic terrain, shelter, water, caves, and spawn" {
@@ -386,6 +495,7 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         in_water: 0,
         fly_mode: 0,
         walk_dist: 0.0,
+        bob_phase: 0.0,
         hotbar: [0; 9],
         sel_slot: 0,
         hit_valid: 0,
@@ -398,7 +508,10 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         hit_dist: 0.0,
         break_cd: 0,
         place_cd: 0,
+        break_prog: 0,
         day_time: 0.0,
+        light_dirty: 1,
+        step_mat: 0,
         sfx_trig: 0,
         sfx_phase: [0.0; 4],
         sfx_timer: [0; 4],
@@ -406,6 +519,7 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         part_cursor: 0,
         tex: [0; 9216],
         world: [0; 196608],
+        light: [0; 196608],
         out: [0; 256000],
         aud: [0.0; 2520],
     }
@@ -471,4 +585,17 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
     assert has_wood == 1
     assert has_leaves == 1
     assert has_cave == 1
+
+    // Lighting checks
+    assert g1.light_dirty == 0
+    // Torch at (31, sy + 2, 31) has block light 14
+    assert (get_light(g1, 31, sy + 2, 31) & 15u8) == 14u8
+    // Adjacent air at (32, sy + 2, 31) has block light 13
+    assert (get_light(g1, 32, sy + 2, 31) & 15u8) == 13u8
+    // Center air at (32, sy + 2, 32) has block light 12 and sky light >= 12 (from glass skylight)
+    let center_l = get_light(g1, 32, sy + 2, 32)
+    assert (center_l & 15u8) == 12u8
+    assert (center_l >> 4) >= 13u8
+    // Open sky above shelter has sky light 15
+    assert (get_light(g1, 32, 47, 32) >> 4) == 15u8
 }

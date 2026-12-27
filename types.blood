@@ -80,6 +80,7 @@ pub struct G {
     pub in_water: u32
     pub fly_mode: u32
     pub walk_dist: f32
+    pub bob_phase: f32
 
     // Hotbar & interaction
     pub hotbar: [u8; 9]
@@ -94,9 +95,12 @@ pub struct G {
     pub hit_dist: f32
     pub break_cd: u32
     pub place_cd: u32
+    pub break_prog: u32
 
     // Day/night & environment
     pub day_time: f32
+    pub light_dirty: u32
+    pub step_mat: u32
     pub sfx_trig: u32
     pub sfx_phase: [f32; 4]
     pub sfx_timer: [u32; 4]
@@ -108,8 +112,10 @@ pub struct G {
     // Procedural textures: 12 blocks * 3 faces (0=top,1=side,2=bot) * 16*16 u32 RGBA
     pub tex: [u32; 9216]
 
-    // Voxel world (64 * 48 * 64)
+    // Voxel world & lightmap (64 * 48 * 64)
+    // High nibble (>> 4): sky light 0..15; Low nibble (& 15): block/torch light 0..15
     pub world: [u8; 196608]
+    pub light: [u8; 196608]
 
     // Framebuffer (320 * 200 RGBA u8) and audio (1260 * 2 f32 stereo)
     pub out: [u8; 256000]
@@ -145,4 +151,15 @@ pub fn is_solid(blk: u8) -> bool {
 
 pub fn is_opaque(blk: u8) -> bool {
     blk != BLK_AIR && blk != BLK_WATER && blk != BLK_GLASS
+}
+
+pub fn get_light(g: G, x: i32, y: i32, z: i32) -> u8 {
+    if y >= 48 && x >= 0 && x < 64 && z >= 0 && z < 64 {
+        return 240u8
+    }
+    if !in_bounds(x, y, z) {
+        return 240u8
+    }
+    let idx = world_idx(x, y, z)
+    g.light[idx.to_u32()]
 }

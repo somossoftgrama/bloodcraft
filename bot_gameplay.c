@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define SIZE 500740
-#define OUT_OFF 234660
-#define AUD_OFF 490660
+#define SIZE 697364
+#define OUT_OFF 431284
+#define AUD_OFF 687284
 #define AUD_FLOATS 2520
 
 #define OFF_PX 16
@@ -13,7 +13,7 @@
 #define OFF_PZ 24
 #define OFF_YAW 40
 #define OFF_PITCH 44
-#define OFF_HIT_VALID 80
+#define OFF_HIT_VALID 84
 
 #define KEY_FWD    1u
 #define KEY_BACK   2u
@@ -94,9 +94,9 @@ int main(int argc, char **argv) {
                 dyaw = -0.012f;
                 if (t % 20 < 10) keys = KEY_LEFT;
             }
-            if (hit_ok && (t % 11 == 0)) {
+            if (hit_ok && (t % 12 < 9)) {
                 keys |= KEY_BREAK;
-                mined++;
+                if (t % 12 == 8) mined++;
             }
         } else if (t < 325) {
             // Phase 4: Jump out of the pit onto sunlit ground and turn to build

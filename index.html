@@ -1,39 +1,92 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="icon" href="data:,">
 <title>BLOODCRAFT</title>
 <style>
-  html,body{margin:0;height:100%;background:#0b0c10;color:#d8dee9;font:12px/1.4 ui-monospace,monospace;overflow:hidden;user-select:none}
+  html,body{margin:0;height:100%;background:#0b0c10;color:#d8dee9;font:12px/1.4 ui-monospace,monospace;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
   #wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;box-sizing:border-box}
-  canvas{image-rendering:pixelated;image-rendering:crisp-edges;width:min(96vw,120vh);aspect-ratio:16/10;background:#000;border:1px solid #2e3440;cursor:crosshair}
+  #stage{position:relative;display:flex;align-items:center;justify-content:center;max-width:100%}
+  canvas{image-rendering:pixelated;image-rendering:crisp-edges;width:min(96vw,120vh);aspect-ratio:16/10;background:#000;border:1px solid #2e3440;cursor:crosshair;touch-action:none;display:block}
+  #toast{position:absolute;left:50%;bottom:15%;transform:translateX(-50%);background:rgba(15,18,24,0.82);color:#eceff4;border:1px solid rgba(136,192,208,0.45);padding:3px 10px;border-radius:4px;font-size:12px;letter-spacing:0.5px;pointer-events:none;opacity:0;transition:opacity 0.25s ease-out;white-space:nowrap}
+  #toast.show{opacity:1;transition:none}
   #bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
   button{background:#1f2430;color:#eceff4;border:1px solid #4c566a;padding:4px 10px;font:12px ui-monospace,monospace;cursor:pointer;border-radius:3px}
   button:hover{background:#2e3440;border-color:#88c0d0}
+  #fps{color:#88c0d0;min-width:56px;text-align:center}
   #status{color:#a3be8c;min-width:110px;text-align:center}
   #help{color:#81a1c1;text-align:center;font-size:11px}
+
+  #touch{position:fixed;inset:0;pointer-events:none;display:none;align-items:flex-end;justify-content:space-between;padding:12px;box-sizing:border-box;z-index:10;touch-action:none}
+  @media (pointer: coarse){#touch{display:flex}}
+  body.touch-on #touch{display:flex}
+  body.touch-off #touch{display:none}
+  .t-cluster{display:flex;align-items:flex-end;gap:8px;pointer-events:none}
+  .dpad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:4px;pointer-events:none}
+  .tbtn{pointer-events:auto;display:flex;align-items:center;justify-content:center;background:rgba(31,36,48,0.62);color:#eceff4;border:1px solid rgba(136,192,208,0.38);border-radius:6px;font:600 12px ui-monospace,monospace;touch-action:none;user-select:none;-webkit-user-select:none}
+  .tbtn.active{background:rgba(136,192,208,0.38);border-color:#88c0d0}
+  .dpad .tbtn{width:40px;height:40px;font-size:14px}
+  .t-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none}
+  #lookPad{pointer-events:auto;width:116px;height:76px;border-radius:8px;background:rgba(31,36,48,0.42);border:1px dashed rgba(136,192,208,0.38);color:rgba(216,222,233,0.7);display:flex;align-items:center;justify-content:center;font-size:11px;letter-spacing:1px;touch-action:none}
+  .t-acts{display:grid;grid-template-columns:repeat(2,56px);gap:5px;pointer-events:none}
+  .t-acts .tbtn{height:38px}
 </style>
 <div id="wrap">
-  <canvas id="cv" width="320" height="200"></canvas>
+  <div id="stage">
+    <canvas id="cv" width="320" height="200"></canvas>
+    <div id="toast"></div>
+  </div>
   <div id="bar">
     <button id="btnSave">Save</button>
     <button id="btnLoad">Load</button>
     <button id="btnExport">Export .bcworld</button>
     <button id="btnImport">Import .bcworld</button>
+    <button id="btnTouch">Touch</button>
     <input id="fileIn" type="file" accept=".bcworld" hidden>
+    <span id="fps">-- fps</span>
     <span id="status">Loading...</span>
   </div>
   <div id="help">Click canvas for Pointer Lock | WASD move | Space jump | Shift sneak | F fly | R sprint | T time | 1-9/Wheel slot | LMB break | RMB place</div>
 </div>
+
+<div id="touch">
+  <div class="t-cluster">
+    <div class="dpad">
+      <div></div>
+      <button class="tbtn" data-mask="1">▲</button>
+      <div></div>
+      <button class="tbtn" data-mask="4">◀</button>
+      <button class="tbtn" data-mask="2">▼</button>
+      <button class="tbtn" data-mask="8">▶</button>
+      <div></div>
+      <button class="tbtn" data-mask="32" style="font-size:10px">SNK</button>
+      <div></div>
+    </div>
+  </div>
+  <div class="t-right">
+    <div id="lookPad">LOOK</div>
+    <div class="t-acts">
+      <button class="tbtn" data-mask="64">Break</button>
+      <button class="tbtn" data-mask="128">Place</button>
+      <button class="tbtn" data-mask="16">Jump</button>
+      <button class="tbtn" id="btnTouchSlot">Slot</button>
+    </div>
+  </div>
+</div>
+
 <script type="module">
-const OUT_OFF=234660,AUD_OFF=490660,WORLD_OFF=38052,PX_OFF=16,SIZE=500740
+const OUT_OFF=431284,AUD_OFF=687284,WORLD_OFF=38068,PX_OFF=16,SIZE=697364
 const PLAYER_BYTES = 64
 const WORLD_BYTES = 196608
 const SAVE_BYTES = 4 + PLAYER_BYTES + WORLD_BYTES
 const STORAGE_KEY = 'bloodcraft_world_v1'
+const SLOT_NAMES = ['Grass', 'Dirt', 'Stone', 'Wood', 'Leaves', 'Sand', 'Cobble', 'Torch', 'Glass']
 
 const statusEl = document.getElementById('status')
+const fpsEl = document.getElementById('fps')
+const toastEl = document.getElementById('toast')
+const touchEl = document.getElementById('touch')
 const cv = document.getElementById('cv')
 const cx = cv.getContext('2d')
 
@@ -65,12 +118,27 @@ const K = {
 
 const ac = new AudioContext({ sampleRate: 44100 })
 const down = new Map()
+const touchMasks = new Map()
 let tap = 0
 let dyaw = 0
 let dpitch = 0
 let curSlot = 0
 let pendingSlot = 0
 let nextAudio = 0
+let toastTimer = 0
+
+function showToast(name) {
+  toastEl.textContent = name
+  toastEl.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 850)
+}
+
+function selectSlot(idx) {
+  curSlot = ((idx % 9) + 9) % 9
+  pendingSlot = curSlot + 1
+  showToast(SLOT_NAMES[curSlot])
+}
 
 function press(id, mask) {
   down.set(id, mask)
@@ -82,8 +150,7 @@ onkeydown = (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.code >= 'Digit1' && e.code <= 'Digit9') {
     e.preventDefault()
-    curSlot = Number(e.code.slice(5)) - 1
-    pendingSlot = curSlot + 1
+    selectSlot(Number(e.code.slice(5)) - 1)
     return
   }
   const k = K[e.code]
@@ -94,22 +161,60 @@ onkeydown = (e) => {
 }
 
 onkeyup = (e) => down.delete(e.code)
-onblur = () => down.clear()
+onblur = () => { down.clear(); touchMasks.clear() }
 cv.oncontextmenu = (e) => e.preventDefault()
 
-cv.addEventListener('mousedown', (e) => {
+let lookId = null
+let lookX = 0
+let lookY = 0
+function startLook(e) {
+  if (lookId !== null) return
+  lookId = e.pointerId
+  lookX = e.clientX
+  lookY = e.clientY
+}
+
+cv.addEventListener('pointerdown', (e) => {
   if (ac.state === 'suspended') ac.resume()
-  if (document.pointerLockElement !== cv) {
-    cv.requestPointerLock?.()
-    return
+  if (e.pointerType === 'mouse') {
+    if (document.pointerLockElement !== cv) {
+      cv.requestPointerLock?.()
+      return
+    }
+    if (e.button === 0) press('mouse0', 64)
+    else if (e.button === 2) press('mouse2', 128)
+  } else {
+    e.preventDefault()
+    startLook(e)
   }
-  if (e.button === 0) press('mouse0', 64)
-  else if (e.button === 2) press('mouse2', 128)
 })
 
-addEventListener('mouseup', (e) => {
-  if (e.button === 0) down.delete('mouse0')
-  else if (e.button === 2) down.delete('mouse2')
+const lookPad = document.getElementById('lookPad')
+lookPad.addEventListener('pointerdown', (e) => {
+  e.preventDefault()
+  if (ac.state === 'suspended') ac.resume()
+  startLook(e)
+})
+
+addEventListener('pointermove', (e) => {
+  if (e.pointerId === lookId) {
+    dyaw += (e.clientX - lookX) * 0.0055
+    dpitch -= (e.clientY - lookY) * 0.0055
+    lookX = e.clientX
+    lookY = e.clientY
+  }
+})
+
+addEventListener('pointerup', (e) => {
+  if (e.pointerId === lookId) lookId = null
+  if (e.pointerType === 'mouse') {
+    if (e.button === 0) down.delete('mouse0')
+    else if (e.button === 2) down.delete('mouse2')
+  }
+})
+
+addEventListener('pointercancel', (e) => {
+  if (e.pointerId === lookId) lookId = null
 })
 
 addEventListener('mousemove', (e) => {
@@ -121,9 +226,39 @@ addEventListener('mousemove', (e) => {
 
 cv.addEventListener('wheel', (e) => {
   e.preventDefault()
-  curSlot = (curSlot + (e.deltaY > 0 ? 1 : 8)) % 9
-  pendingSlot = curSlot + 1
+  selectSlot(curSlot + (e.deltaY > 0 ? 1 : -1))
 }, { passive: false })
+
+// Touch buttons
+for (const btn of touchEl.querySelectorAll('[data-mask]')) {
+  const mask = Number(btn.dataset.mask)
+  const release = (e) => {
+    touchMasks.delete(e.pointerId)
+    btn.classList.remove('active')
+  }
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault()
+    if (ac.state === 'suspended') ac.resume()
+    btn.setPointerCapture?.(e.pointerId)
+    touchMasks.set(e.pointerId, mask)
+    tap |= mask
+    btn.classList.add('active')
+  })
+  btn.addEventListener('pointerup', release)
+  btn.addEventListener('pointercancel', release)
+}
+
+document.getElementById('btnTouchSlot').addEventListener('pointerdown', (e) => {
+  e.preventDefault()
+  if (ac.state === 'suspended') ac.resume()
+  selectSlot(curSlot + 1)
+})
+
+document.getElementById('btnTouch').onclick = () => {
+  const showing = getComputedStyle(touchEl).display !== 'none'
+  document.body.classList.toggle('touch-on', !showing)
+  document.body.classList.toggle('touch-off', showing)
+}
 
 function packWorld() {
   const buf = new Uint8Array(SAVE_BYTES)
@@ -190,6 +325,8 @@ fileIn.onchange = async () => {
 statusEl.textContent = 'Ready'
 let prevTime = performance.now()
 let owed = 0
+let fpsFrames = 0
+let fpsLast = prevTime
 
 function loop(now) {
   owed = Math.min(owed + (now - prevTime) * 0.035, 4)
@@ -198,6 +335,7 @@ function loop(now) {
     owed -= 1
     let keys = tap
     for (const v of down.values()) keys |= v
+    for (const v of touchMasks.values()) keys |= v
     tick(G, keys, dyaw, dpitch, pendingSlot)
     tap = 0
     dyaw = 0
@@ -221,6 +359,12 @@ function loop(now) {
     }
   }
   cx.putImageData(pic, 0, 0)
+  fpsFrames += 1
+  if (now - fpsLast >= 500) {
+    fpsEl.textContent = Math.round((fpsFrames * 1000) / (now - fpsLast)) + ' fps'
+    fpsFrames = 0
+    fpsLast = now
+  }
   requestAnimationFrame(loop)
 }
 

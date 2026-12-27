@@ -238,33 +238,65 @@ fn sky_color(dy: f32, sun_h: f32, ray_dot_sun: f32) -> (f32, f32, f32) {
     (r, g, b)
 }
 
-fn torch_light_at(g: G, lx: i32, ly: i32, lz: i32) -> f32 {
-    let best: f32 = 0.0
-    let dy: i32 = -1
-    while dy <= 1 {
-        let dz: i32 = -1
-        while dz <= 1 {
-            let dx: i32 = -1
-            while dx <= 1 {
-                if get_block(g, lx + dx, ly + dy, lz + dz) == BLK_TORCH {
-                    let d2 = (dx * dx + dy * dy + dz * dz).to_f32()
-                    let boost = 0.85 / (1.0 + d2 * 0.75)
-                    if boost > best {
-                        best = boost
-                    }
-                }
-                dx = dx + 1
-            }
-            dz = dz + 1
-        }
-        dy = dy + 1
+fn sample_light(g: G, lx: i32, ly: i32, lz: i32, sun_ambient: f32) -> (f32, f32) {
+    let l = get_light(g, lx, ly, lz).to_u32()
+    let sky = ((l >> 4) & 15u32).to_f32() / 15.0 * sun_ambient
+    let torch = (l & 15u32).to_f32() / 14.0
+    let combined = if sky > torch { sky } else { torch }
+    let light = std.f32.clamp(combined, 0.14, 1.15)
+    let warm = std.f32.clamp(torch - sky, 0.0, 1.0)
+    (light, warm)
+}
+
+fn voxel_ao(g: G, ax: i32, ay: i32, az: i32, hit_nx: i32, hit_ny: i32, u: f32, v: f32) -> f32 {
+    let dux: i32 = 1
+    let duy: i32 = 0
+    let duz: i32 = 0
+    let dvx: i32 = 0
+    let dvy: i32 = -1
+    let dvz: i32 = 0
+
+    if hit_ny != 0 {
+        dux = 1
+        duz = 0
+        dvy = 0
+        dvz = 1
+    } else if hit_nx != 0 {
+        dux = 0
+        duz = 1
+        dvy = -1
+        dvz = 0
     }
-    best
+
+    let ao_u: f32 = 0.0
+    if u < 0.25 {
+        if is_opaque(get_block(g, ax - dux, ay - duy, az - duz)) {
+            ao_u = (0.25 - u) * 4.0
+        }
+    } else if u > 0.75 {
+        if is_opaque(get_block(g, ax + dux, ay + duy, az + duz)) {
+            ao_u = (u - 0.75) * 4.0
+        }
+    }
+
+    let ao_v: f32 = 0.0
+    if v < 0.25 {
+        if is_opaque(get_block(g, ax - dvx, ay - dvy, az - dvz)) {
+            ao_v = (0.25 - v) * 4.0
+        }
+    } else if v > 0.75 {
+        if is_opaque(get_block(g, ax + dvx, ay + dvy, az + dvz)) {
+            ao_v = (v - 0.75) * 4.0
+        }
+    }
+
+    1.0 - (ao_u + ao_v) * 0.175
 }
 
 pub fn render_world(mut g: G) {
+    let bob = if g.on_ground != 0u32 { std.f32.sin(g.bob_phase) * 0.045 } else { 0.0 }
     let ox = g.px
-    let oy = g.py + 1.62
+    let oy = g.py + 1.62 + bob
     let oz = g.pz
 
     let cy = std.f32.cos(g.yaw)
@@ -355,10 +387,13 @@ pub fn render_world(mut g: G) {
             let hit_nz: i32 = 0
 
             let has_water = false
+            let water_steps: u32 = 0
             let water_r: f32 = 0.0
             let water_g: f32 = 0.0
             let water_b: f32 = 0.0
             let water_t: f32 = 48.0
+
+            let phase = g.tick_count.to_f32() * 0.14
 
             let steps: u32 = 0
             while steps < 144u32 {
@@ -391,15 +426,62 @@ pub fn render_world(mut g: G) {
                 }
 
                 let blk = get_block(g, vx, vy, vz)
-                if blk != BLK_AIR {
+                if blk == BLK_WATER {
+                    if !has_water && !cam_in_water {
+                        has_water = true
+                        water_t = cur_t
+                        water_steps = 1u32
+
+                        let hx = ox + dx * cur_t
+                        let hy = oy + dy * cur_t
+                        let hz = oz + dz * cur_t
+                        let u: f32 = 0.0
+                        let v: f32 = 0.0
+                        let face: u32 = 1u32
+                        if hit_ny != 0 {
+                            u = std.f32.fract(hx)
+                            v = std.f32.fract(hz)
+                            face = if hit_ny > 0 { 0u32 } else { 2u32 }
+                        } else if hit_nx != 0 {
+                            u = std.f32.fract(hz)
+                            v = 1.0 - std.f32.fract(hy)
+                            face = 1u32
+                        } else {
+                            u = std.f32.fract(hx)
+                            v = 1.0 - std.f32.fract(hy)
+                            face = 1u32
+                        }
+                        let tx = clamp_i32((u * 16.0).to_i32(), 0, 15).to_u32()
+                        let ty = clamp_i32((v * 16.0).to_i32(), 0, 15).to_u32()
+                        let tidx = (blk.to_u32() * 3u32 + face) * 256u32 + ty * 16u32 + tx
+                        let texel = g.tex[tidx]
+
+                        let wr = ((texel >> 24) & 255u32).to_f32()
+                        let wg = ((texel >> 16) & 255u32).to_f32()
+                        let wb = ((texel >> 8) & 255u32).to_f32()
+                        let w_dir = if hit_ny > 0 { 1.0 } else if hit_nx != 0 { 0.8 } else { 0.68 }
+                        let (w_light, _w_warm) = sample_light(g, vx + hit_nx, vy + hit_ny, vz + hit_nz, ambient)
+                        let w_shade = w_dir * w_light
+
+                        let rip = std.f32.sin(hx * 5.2 + hz * 3.7 + phase) + std.f32.cos(hz * 5.8 - hx * 2.9 + phase * 1.2)
+                        let crest = std.f32.clamp((rip - 0.85) * 32.0, 0.0, 42.0)
+
+                        water_r = wr * w_shade + crest * w_light
+                        water_g = wg * w_shade + crest * w_light
+                        water_b = wb * w_shade + crest * 1.15 * w_light
+                    } else if has_water {
+                        water_steps = water_steps + 1u32
+                        if water_steps >= 8u32 {
+                            break
+                        }
+                    }
+                } else if blk == BLK_GLASS {
                     let hx = ox + dx * cur_t
                     let hy = oy + dy * cur_t
                     let hz = oz + dz * cur_t
-
                     let u: f32 = 0.0
                     let v: f32 = 0.0
                     let face: u32 = 1u32
-
                     if hit_ny != 0 {
                         u = std.f32.fract(hx)
                         v = std.f32.fract(hz)
@@ -413,37 +495,20 @@ pub fn render_world(mut g: G) {
                         v = 1.0 - std.f32.fract(hy)
                         face = 1u32
                     }
-
                     let tx = clamp_i32((u * 16.0).to_i32(), 0, 15).to_u32()
                     let ty = clamp_i32((v * 16.0).to_i32(), 0, 15).to_u32()
                     let tidx = (blk.to_u32() * 3u32 + face) * 256u32 + ty * 16u32 + tx
                     let texel = g.tex[tidx]
                     let ta = texel & 255u32
-
-                    if blk == BLK_WATER {
-                        if !has_water && !cam_in_water {
-                            has_water = true
-                            water_t = cur_t
-                            let wr = ((texel >> 24) & 255u32).to_f32()
-                            let wg = ((texel >> 16) & 255u32).to_f32()
-                            let wb = ((texel >> 8) & 255u32).to_f32()
-                            let w_dir = if hit_ny > 0 { 1.0 } else if hit_nx != 0 { 0.8 } else { 0.68 }
-                            let w_shade = w_dir * ambient
-                            water_r = wr * w_shade
-                            water_g = wg * w_shade
-                            water_b = wb * w_shade
-                        }
-                    } else if blk == BLK_GLASS {
-                        if ta > 128u32 {
-                            hit_blk = blk
-                            hit_t = cur_t
-                            break
-                        }
-                    } else {
+                    if ta > 128u32 {
                         hit_blk = blk
                         hit_t = cur_t
                         break
                     }
+                } else if blk != BLK_AIR {
+                    hit_blk = blk
+                    hit_t = cur_t
+                    break
                 }
 
                 steps = steps + 1u32
@@ -500,20 +565,47 @@ pub fn render_world(mut g: G) {
                 }
 
                 let shade: f32 = 1.0
+                let warm: f32 = 0.0
                 if hit_blk == BLK_TORCH {
                     shade = 1.15
                 } else {
-                    let t_boost = torch_light_at(g, vx + hit_nx, vy + hit_ny, vz + hit_nz)
-                    let light = std.f32.clamp(ambient + t_boost, 0.16, 1.15)
-                    shade = dir_shade * light
+                    let ax = vx + hit_nx
+                    let ay = vy + hit_ny
+                    let az = vz + hit_nz
+                    let (light, w_t) = sample_light(g, ax, ay, az, ambient)
+                    let ao = voxel_ao(g, ax, ay, az, hit_nx, hit_ny, u, v)
+                    shade = dir_shade * light * ao
+                    warm = w_t
                 }
 
-                out_r = tr * shade
-                out_g = tg * shade
-                out_b = tb * shade
+                out_r = tr * shade * (1.0 + warm * 0.12)
+                out_g = tg * shade * (1.0 + warm * 0.03)
+                out_b = tb * shade * (1.0 - warm * 0.08)
 
-                // Highlight targeted block
+                // Progressive mining cracks & targeted block highlight
                 if g.hit_valid != 0u32 && vx == g.hit_x && vy == g.hit_y && vz == g.hit_z {
+                    if g.break_prog > 0u32 {
+                        let cx_i = tx.to_i32() - 7
+                        let cy_i = ty.to_i32() - 7
+                        let abs_x = if cx_i < 0 { -cx_i } else { cx_i }
+                        let abs_y = if cy_i < 0 { -cy_i } else { cy_i }
+                        let manh = abs_x + abs_y
+                        let max_r = (g.break_prog.to_i32() * 2) + 2
+                        if manh <= max_r {
+                            let j = (hash_u32(tx * 53u32 + ty * 97u32 + face * 13u32) & 3u32).to_i32()
+                            let on_d1 = (cx_i - cy_i) == 0 || (g.break_prog >= 4u32 && (cx_i - cy_i) == 1 && j == 0)
+                            let on_d2 = (cx_i + cy_i) == 0 || (g.break_prog >= 5u32 && (cx_i + cy_i) == -1 && j == 1)
+                            let on_b3 = g.break_prog >= 2u32 && (cx_i == 0 && cy_i > 0 && j < 3)
+                            let on_b4 = g.break_prog >= 3u32 && (cy_i == 0 && cx_i < 0 && j < 3)
+                            let on_b5 = g.break_prog >= 6u32 && ((cx_i * 2 - cy_i) == 1 || (cy_i * 2 + cx_i) == -1)
+                            if on_d1 || on_d2 || on_b3 || on_b4 || on_b5 {
+                                out_r = out_r * 0.22
+                                out_g = out_g * 0.22
+                                out_b = out_b * 0.22
+                            }
+                        }
+                    }
+
                     if u < 0.0625 || u > 0.9375 || v < 0.0625 || v > 0.9375 {
                         out_r = std.f32.lerp(out_r, 255.0, 0.55)
                         out_g = std.f32.lerp(out_g, 255.0, 0.55)
@@ -529,14 +621,16 @@ pub fn render_world(mut g: G) {
             }
 
             if has_water {
+                let w_depth = if hit_blk != BLK_AIR { hit_t - water_t } else { 8.0 }
+                let w_alpha = std.f32.clamp(0.45 + w_depth * 0.055, 0.45, 0.88)
                 let wfog = std.f32.clamp((water_t - 24.0) / 24.0, 0.0, 1.0)
                 let wfog2 = wfog * wfog
                 let wr_f = std.f32.lerp(water_r, hor_r, wfog2)
                 let wg_f = std.f32.lerp(water_g, hor_g, wfog2)
                 let wb_f = std.f32.lerp(water_b, hor_b, wfog2)
-                out_r = std.f32.lerp(out_r, wr_f, 0.55)
-                out_g = std.f32.lerp(out_g, wg_f, 0.55)
-                out_b = std.f32.lerp(out_b, wb_f, 0.55)
+                out_r = std.f32.lerp(out_r, wr_f, w_alpha)
+                out_g = std.f32.lerp(out_g, wg_f, w_alpha)
+                out_b = std.f32.lerp(out_b, wb_f, w_alpha)
             }
 
             if cam_in_water {

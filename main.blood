@@ -13,6 +13,10 @@ pub fn tick(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
         g.day_time = g.day_time - 1.0
     }
     step_physics(mut g, keys, dyaw, dpitch, slot)
+    if g.light_dirty != 0 {
+        rebuild_light(mut g)
+        g.light_dirty = 0
+    }
     update_aim(mut g)
     step_particles(mut g)
     render_world(mut g)
