@@ -496,6 +496,7 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         fly_mode: 0,
         walk_dist: 0.0,
         bob_phase: 0.0,
+        hand_swing: 0.0f32,
         hotbar: [0; 9],
         sel_slot: 0,
         hit_valid: 0,
@@ -520,7 +521,7 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         tex: [0; 9216],
         world: [0; 196608],
         light: [0; 196608],
-        out: [0; 256000],
+        out: [0u8; 400000],
         aud: [0.0; 2520],
     }
 

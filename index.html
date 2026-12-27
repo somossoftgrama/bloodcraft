@@ -34,7 +34,7 @@
 </style>
 <div id="wrap">
   <div id="stage">
-    <canvas id="cv" width="320" height="200"></canvas>
+    <canvas id="cv" width="400" height="250"></canvas>
     <div id="toast"></div>
   </div>
   <div id="bar">
@@ -76,7 +76,7 @@
 </div>
 
 <script type="module">
-const OUT_OFF=431284,AUD_OFF=687284,WORLD_OFF=38068,PX_OFF=16,SIZE=697364
+const OUT_OFF=431288,AUD_OFF=831288,WORLD_OFF=38072,PX_OFF=16,SIZE=841368
 const PLAYER_BYTES = 64
 const WORLD_BYTES = 196608
 const SAVE_BYTES = 4 + PLAYER_BYTES + WORLD_BYTES
@@ -98,7 +98,7 @@ if (!resp.ok) {
 const wasmBytes = await resp.arrayBuffer()
 const { memory, tick } = (await WebAssembly.instantiate(wasmBytes)).instance.exports
 const G = memory.grow(Math.ceil(SIZE / 65536)) * 65536
-const pic = new ImageData(new Uint8ClampedArray(memory.buffer, G + OUT_OFF, 256000), 320, 200)
+const pic = new ImageData(new Uint8ClampedArray(memory.buffer, G + OUT_OFF, 400 * 250 * 4), 400, 250)
 const snd = new Float32Array(memory.buffer, G + AUD_OFF, 2520)
 
 // Key bitmask matching types.blood

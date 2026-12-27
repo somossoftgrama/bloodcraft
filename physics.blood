@@ -371,15 +371,24 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
     // Update aim after movement
     update_aim(mut g)
 
-    // Cooldowns
+    // Cooldowns & hand swing decay
     if g.break_cd > 0 {
         g.break_cd = g.break_cd - 1
     }
     if g.place_cd > 0 {
         g.place_cd = g.place_cd - 1
     }
+    g.hand_swing = g.hand_swing - 0.18
+    if g.hand_swing < 0.0 {
+        g.hand_swing = 0.0
+    }
 
     // Break block (progressive)
+    if (keys & KEY_BREAK) != 0 {
+        if g.hand_swing < 0.25 {
+            g.hand_swing = 1.0
+        }
+    }
     if (keys & KEY_BREAK) != 0 && g.hit_valid != 0 {
         let blk = get_block(g, g.hit_x, g.hit_y, g.hit_z)
         if blk != BLK_AIR && blk != BLK_WATER {
@@ -412,6 +421,7 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
                 g.place_cd = 8
                 g.light_dirty = 1
                 g.sfx_trig = g.sfx_trig | SFX_PLACE
+                g.hand_swing = 1.0
                 update_aim(mut g)
             }
         }

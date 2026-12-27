@@ -44,10 +44,12 @@ pub fn step_particles(mut g: G) {
 }
 
 fn ha_put_px(mut g: G, x: i32, y: i32, r: u8, gg: u8, b: u8, a: u8) {
-    if x < 0 || x >= 320 || y < 0 || y >= 200 {
+    let w = SCR_W.to_i32()
+    let h = SCR_H.to_i32()
+    if x < 0 || x >= w || y < 0 || y >= h {
         return
     }
-    let idx = ((y * 320 + x) * 4).to_u32()
+    let idx = ((y * w + x) * 4).to_u32()
     g.out[idx] = r
     g.out[idx + 1] = gg
     g.out[idx + 2] = b
@@ -55,10 +57,12 @@ fn ha_put_px(mut g: G, x: i32, y: i32, r: u8, gg: u8, b: u8, a: u8) {
 }
 
 fn ha_blend_px(mut g: G, x: i32, y: i32, r: u8, gg: u8, b: u8, alpha: u32) {
-    if x < 0 || x >= 320 || y < 0 || y >= 200 {
+    let w = SCR_W.to_i32()
+    let h = SCR_H.to_i32()
+    if x < 0 || x >= w || y < 0 || y >= h {
         return
     }
-    let idx = ((y * 320 + x) * 4).to_u32()
+    let idx = ((y * w + x) * 4).to_u32()
     let inv = 255 - alpha
     let nr = (g.out[idx].to_u32() * inv + r.to_u32() * alpha) / 255
     let ng = (g.out[idx + 1].to_u32() * inv + gg.to_u32() * alpha) / 255
@@ -100,13 +104,31 @@ fn ha_stroke_rect(mut g: G, x0: i32, y0: i32, w: i32, h: i32, r: u8, gg: u8, b: 
     }
 }
 
+fn ha_draw_held_px(mut g: G, px: i32, py: i32, texel: u32, shade_num: u32) {
+    let a = texel & 255
+    if a == 0 {
+        return
+    }
+    let r = (((texel >> 24) & 255) * shade_num / 256).to_u8()
+    let gg = (((texel >> 16) & 255) * shade_num / 256).to_u8()
+    let b = (((texel >> 8) & 255) * shade_num / 256).to_u8()
+    if a >= 255 {
+        ha_put_px(mut g, px, py, r, gg, b, 255)
+    } else {
+        ha_blend_px(mut g, px, py, r, gg, b, a)
+    }
+}
+
 pub fn render_hud(mut g: G) {
+    let scr_w = SCR_W.to_i32()
+    let scr_h = SCR_H.to_i32()
+
     // 1. Water tint overlay if eye is underwater
     if g.in_water != 0 {
         let wy: i32 = 0
-        while wy < 200 {
+        while wy < scr_h {
             let wx: i32 = 0
-            while wx < 320 {
+            while wx < scr_w {
                 ha_blend_px(mut g, wx, wy, 20, 75, 165, 85)
                 wx = wx + 1
             }
@@ -114,9 +136,75 @@ pub fn render_hud(mut g: G) {
         }
     }
 
-    // 2. Crisp crosshair at center (160, 100)
-    let cx: i32 = 160
-    let cy: i32 = 100
+    // 2. First-Person Held Block (bottom-right corner, before crosshair/hotbar)
+    if g.sel_slot < 9 {
+        let held_blk = g.hotbar[g.sel_slot]
+        if held_blk > 0 && held_blk.to_u32() < BLK_COUNT {
+            let base_x = scr_w - 68
+            let base_y = scr_h - 58
+            let bob_x = (std.f32.cos(g.bob_phase * 0.5) * 4.0).to_i32()
+            let bob_y = (std.f32.sin(g.bob_phase) * 3.5).to_i32()
+            let swing_amt = if g.hand_swing > 0.0 {
+                std.f32.clamp(g.hand_swing, 0.0, 1.0)
+            } else {
+                0.0
+            }
+            let swing_x = -(swing_amt * 20.0).to_i32()
+            let swing_y = (swing_amt * 16.0).to_i32()
+            let ox = base_x + bob_x + swing_x
+            let oy = base_y + bob_y + swing_y
+
+            let face0_base = held_blk.to_u32() * 3 * 256
+            let face1_base = face0_base + 256
+
+            // Top face (face 0, brighter)
+            let tdy: i32 = 0
+            while tdy < 12 {
+                let ty = ((tdy * 16) / 12).to_u32()
+                let x_off = 8 + (12 - tdy)
+                let tdx: i32 = 0
+                while tdx < 34 {
+                    let tx = ((tdx * 16) / 34).to_u32()
+                    let c = g.tex[face0_base + ty * 16 + tx]
+                    ha_draw_held_px(mut g, ox + x_off + tdx, oy + tdy, c, 256)
+                    tdx = tdx + 1
+                }
+                tdy = tdy + 1
+            }
+
+            // Front face (face 1, slightly shaded)
+            let fdy: i32 = 0
+            while fdy < 34 {
+                let ty = ((fdy * 16) / 34).to_u32()
+                let fdx: i32 = 0
+                while fdx < 34 {
+                    let tx = ((fdx * 16) / 34).to_u32()
+                    let c = g.tex[face1_base + ty * 16 + tx]
+                    ha_draw_held_px(mut g, ox + 8 + fdx, oy + 12 + fdy, c, 210)
+                    fdx = fdx + 1
+                }
+                fdy = fdy + 1
+            }
+
+            // Right side face (face 1, deeper shade for 2.5D depth)
+            let rdx: i32 = 0
+            while rdx < 12 {
+                let tx = ((rdx * 16) / 12).to_u32()
+                let rdy: i32 = 0
+                while rdy < 34 {
+                    let ty = ((rdy * 16) / 34).to_u32()
+                    let c = g.tex[face1_base + ty * 16 + tx]
+                    ha_draw_held_px(mut g, ox + 42 + rdx, oy + 12 - rdx + rdy, c, 158)
+                    rdy = rdy + 1
+                }
+                rdx = rdx + 1
+            }
+        }
+    }
+
+    // 3. Crisp crosshair at center (SCR_W / 2, SCR_H / 2) = (200, 125)
+    let cx: i32 = scr_w / 2
+    let cy: i32 = scr_h / 2
     let d: i32 = -4
     while d <= 4 {
         ha_put_px(mut g, cx + d, cy, 255, 255, 255, 255)
@@ -124,11 +212,11 @@ pub fn render_hud(mut g: G) {
         d = d + 1
     }
 
-    // 3. 9-slot hotbar centered at bottom (y = 178..196)
-    let slot_w: i32 = 18
-    let slot_h: i32 = 18
-    let bar_x: i32 = (320 - 9 * slot_w) / 2
-    let bar_y: i32 = 178
+    // 4. 9-slot hotbar centered at bottom (y = SCR_H - 22)
+    let slot_w: i32 = 20
+    let slot_h: i32 = 20
+    let bar_x: i32 = (scr_w - 9 * slot_w) / 2
+    let bar_y: i32 = scr_h - 22
     let s: u32 = 0
     while s < 9 {
         let sx = bar_x + s.to_i32() * slot_w
@@ -142,11 +230,11 @@ pub fn render_hud(mut g: G) {
         if blk > 0 && blk.to_u32() < BLK_COUNT {
             let tex_base = blk.to_u32() * 3 * 256
             let py: i32 = 0
-            while py < 12 {
-                let ty = ((py * 16) / 12).to_u32()
+            while py < 14 {
+                let ty = ((py * 16) / 14).to_u32()
                 let px: i32 = 0
-                while px < 12 {
-                    let tx = ((px * 16) / 12).to_u32()
+                while px < 14 {
+                    let tx = ((px * 16) / 14).to_u32()
                     let c = g.tex[tex_base + ty * 16 + tx]
                     let r = ((c >> 24) & 255).to_u8()
                     let gg = ((c >> 16) & 255).to_u8()
@@ -169,7 +257,7 @@ pub fn render_hud(mut g: G) {
         s = s + 1
     }
 
-    // 4. Top-left status indicators
+    // 5. Top-left status indicators
     // 4a. Tiny sun/moon time bar at (6, 6), 36x5
     let raw_t = g.day_time - g.day_time.to_i32().to_f32()
     let t = if raw_t < 0.0 { raw_t + 1.0 } else { raw_t }

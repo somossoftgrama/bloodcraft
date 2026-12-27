@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define SIZE 697364
-#define OUT_OFF 431284
-#define AUD_OFF 687284
+#define SIZE 841368
+#define OUT_OFF 431288
+#define AUD_OFF 831288
 #define AUD_FLOATS 2520
 
 #define OFF_PX 16
@@ -13,7 +13,7 @@
 #define OFF_PZ 24
 #define OFF_YAW 40
 #define OFF_PITCH 44
-#define OFF_HIT_VALID 84
+#define OFF_HIT_VALID 88
 
 #define KEY_FWD    1u
 #define KEY_BACK   2u
@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
     FILE *fa = fopen(argv[2], "wb");
     if (!fv || !fa) return 1;
 
-    uint8_t *rgb = (uint8_t *)malloc(320 * 200 * 3);
+    uint8_t *rgb = (uint8_t *)malloc(400 * 250 * 3);
     const uint8_t *fb = (const uint8_t *)g + OUT_OFF;
     const float *aud = (const float *)((const uint8_t *)g + AUD_OFF);
 
@@ -138,12 +138,12 @@ int main(int argc, char **argv) {
 
         tick(g, keys, dyaw, dpitch, slot);
 
-        for (int i = 0; i < 320 * 200; i++) {
+        for (int i = 0; i < 400 * 250; i++) {
             rgb[i * 3 + 0] = fb[i * 4 + 0];
             rgb[i * 3 + 1] = fb[i * 4 + 1];
             rgb[i * 3 + 2] = fb[i * 4 + 2];
         }
-        fwrite(rgb, 1, 320 * 200 * 3, fv);
+        fwrite(rgb, 1, 400 * 250 * 3, fv);
         fwrite(aud, sizeof(float), AUD_FLOATS, fa);
     }
 

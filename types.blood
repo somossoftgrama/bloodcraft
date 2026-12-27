@@ -1,8 +1,8 @@
 namespace bloodcraft
 
-pub const SCR_W: u32 = 320
-pub const SCR_H: u32 = 200
-pub const SCR_PIXELS: u32 = 64000
+pub const SCR_W: u32 = 400
+pub const SCR_H: u32 = 250
+pub const SCR_PIXELS: u32 = 100000
 
 pub const WORLD_X: u32 = 64
 pub const WORLD_Y: u32 = 48
@@ -81,6 +81,7 @@ pub struct G {
     pub fly_mode: u32
     pub walk_dist: f32
     pub bob_phase: f32
+    pub hand_swing: f32
 
     // Hotbar & interaction
     pub hotbar: [u8; 9]
@@ -117,8 +118,8 @@ pub struct G {
     pub world: [u8; 196608]
     pub light: [u8; 196608]
 
-    // Framebuffer (320 * 200 RGBA u8) and audio (1260 * 2 f32 stereo)
-    pub out: [u8; 256000]
+    // Framebuffer (400 * 250 RGBA u8) and audio (1260 * 2 f32 stereo)
+    pub out: [u8; 400000]
     pub aud: [f32; 2520]
 }
 
