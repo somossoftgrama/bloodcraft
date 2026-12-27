@@ -2,9 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define SIZE 841376
-#define OUT_OFF 431296
-#define AUD_OFF 831296
+#define SIZE 1877024
+#define OUT_OFF 1610944
+#define AUD_OFF 1866944
 #define AUD_FLOATS 2520
 #define KEY_DEMO 2048u
 
@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
     FILE *fa = fopen(argv[2], "wb");
     if (!fv || !fa) return 1;
 
-    uint8_t *rgb = (uint8_t *)malloc(400 * 250 * 3);
+    uint8_t *rgb = (uint8_t *)malloc(320 * 200 * 3);
     const uint8_t *fb = (const uint8_t *)g + OUT_OFF;
     const float *aud = (const float *)((const uint8_t *)g + AUD_OFF);
 
@@ -33,12 +33,12 @@ int main(int argc, char **argv) {
         uint32_t keys = (t == 0) ? KEY_DEMO : 0u;
         tick(g, keys, 0.0f, 0.0f, 0);
 
-        for (int i = 0; i < 400 * 250; i++) {
+        for (int i = 0; i < 320 * 200; i++) {
             rgb[i * 3 + 0] = fb[i * 4 + 0];
             rgb[i * 3 + 1] = fb[i * 4 + 1];
             rgb[i * 3 + 2] = fb[i * 4 + 2];
         }
-        fwrite(rgb, 1, 400 * 250 * 3, fv);
+        fwrite(rgb, 1, 320 * 200 * 3, fv);
         fwrite(aud, sizeof(float), AUD_FLOATS, fa);
     }
 

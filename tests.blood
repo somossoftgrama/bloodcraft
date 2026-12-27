@@ -58,8 +58,8 @@ fn make_g_vec() -> Vec<G> {
         particles: [zero_particle(); 32],
         part_cursor: 0u32,
         tex: [0u32; 9216],
-        world: [0u8; 196608],
-        light: [0u8; 196608],
+        world: [0u8; 786432],
+        light: [0u8; 786432],
         out: [0u8; 256000],
         aud: [0.0f32; 2520],
     })
@@ -71,23 +71,23 @@ fn make_g_vec() -> Vec<G> {
 test "world_idx basis and max corner" {
     assert world_idx(0i32, 0i32, 0i32) == 0i32
     assert world_idx(1i32, 0i32, 0i32) == 1i32
-    assert world_idx(0i32, 0i32, 1i32) == 64i32
-    assert world_idx(0i32, 1i32, 0i32) == 4096i32
-    assert world_idx(63i32, 47i32, 63i32) == 196607i32
-    assert world_idx(63i32, 47i32, 63i32) == WORLD_VOL.to_i32() - 1i32
+    assert world_idx(0i32, 0i32, 1i32) == 128i32
+    assert world_idx(0i32, 1i32, 0i32) == 16384i32
+    assert world_idx(127i32, 47i32, 127i32) == 786431i32
+    assert world_idx(127i32, 47i32, 127i32) == WORLD_VOL.to_i32() - 1i32
 }
 
 test "in_bounds edges and out of range" {
     assert in_bounds(0i32, 0i32, 0i32)
-    assert in_bounds(63i32, 47i32, 63i32)
-    assert in_bounds(32i32, 24i32, 32i32)
+    assert in_bounds(127i32, 47i32, 127i32)
+    assert in_bounds(64i32, 24i32, 64i32)
 
     assert !in_bounds(-1i32, 0i32, 0i32)
-    assert !in_bounds(64i32, 0i32, 0i32)
+    assert !in_bounds(128i32, 0i32, 0i32)
     assert !in_bounds(0i32, -1i32, 0i32)
     assert !in_bounds(0i32, 48i32, 0i32)
     assert !in_bounds(0i32, 0i32, -1i32)
-    assert !in_bounds(0i32, 0i32, 64i32)
+    assert !in_bounds(0i32, 0i32, 128i32)
 }
 
 test "is_solid classification" {
@@ -127,7 +127,7 @@ test "set_block and get_block basic" {
     set_block(mut g[0], 10i32, 20i32, 30i32, BLK_STONE)
     assert get_block(g[0], 10i32, 20i32, 30i32) == BLK_STONE
     assert get_block(g[0], -1i32, 20i32, 30i32) == BLK_AIR
-    assert get_block(g[0], 64i32, 20i32, 30i32) == BLK_AIR
+    assert get_block(g[0], 128i32, 20i32, 30i32) == BLK_AIR
     set_block(mut g[0], 100i32, 100i32, 100i32, BLK_GRASS)
     assert get_block(g[0], 100i32, 100i32, 100i32) == BLK_AIR
 }
@@ -188,9 +188,9 @@ test "fuzz physics stays in bounds" (seed: u64, mut random: std.Tape) {
         let dpitch = (random.pick(11u64).to_i32() - 5i32).to_f32() * 0.05f32
         let slot = random.pick(9u64).to_u32()
         step_physics(mut g[0], keys, dyaw, dpitch, slot)
-        assert g[0].px >= 0.0f32 && g[0].px < 64.0f32
+        assert g[0].px >= 0.0f32 && g[0].px < 128.0f32
         assert g[0].py >= 0.0f32 && g[0].py < 48.0f32
-        assert g[0].pz >= 0.0f32 && g[0].pz < 64.0f32
+        assert g[0].pz >= 0.0f32 && g[0].pz < 128.0f32
     }
 }
 
@@ -212,10 +212,10 @@ test "demo camera toggle, orbit, and exit" {
     step_physics(mut g[0], 0u32, 0.0f32, 0.0f32, 0u32)
     assert g[0].demo_mode == 1u32
     assert g[0].demo_t == 3u32
-    let dx = g[0].px - 32.0f32
-    let dz = g[0].pz - 32.0f32
+    let dx = g[0].px - 64.0f32
+    let dz = g[0].pz - 64.0f32
     let r_sq = dx * dx + dz * dz
-    assert r_sq > 190.0f32 && r_sq < 200.0f32
+    assert r_sq > 670.0f32 && r_sq < 682.0f32
     assert g[0].py >= 2.0f32 && g[0].py < 48.0f32
 
     // Movement key exits demo mode

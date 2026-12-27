@@ -4,10 +4,10 @@ pub const SCR_W: u32 = 320
 pub const SCR_H: u32 = 200
 pub const SCR_PIXELS: u32 = 64000
 
-pub const WORLD_X: u32 = 64
+pub const WORLD_X: u32 = 128
 pub const WORLD_Y: u32 = 48
-pub const WORLD_Z: u32 = 64
-pub const WORLD_VOL: u32 = 196608
+pub const WORLD_Z: u32 = 128
+pub const WORLD_VOL: u32 = 786432
 
 pub const AUD_LEN: u32 = 1260
 pub const AUD_FLOATS: u32 = 2520
@@ -116,10 +116,10 @@ pub struct G {
     // Procedural textures: 12 blocks * 3 faces (0=top,1=side,2=bot) * 16*16 u32 RGBA
     pub tex: [u32; 9216]
 
-    // Voxel world & lightmap (64 * 48 * 64)
+    // Voxel world & lightmap (128 * 48 * 128)
     // High nibble (>> 4): sky light 0..15; Low nibble (& 15): block/torch light 0..15
-    pub world: [u8; 196608]
-    pub light: [u8; 196608]
+    pub world: [u8; 786432]
+    pub light: [u8; 786432]
 
     // Framebuffer (320 * 200 RGBA u8) and audio (1260 * 2 f32 stereo)
     pub out: [u8; 256000]
@@ -127,11 +127,11 @@ pub struct G {
 }
 
 pub fn world_idx(x: i32, y: i32, z: i32) -> i32 {
-    x + z * 64 + y * 4096
+    x + z * 128 + y * 16384
 }
 
 pub fn in_bounds(x: i32, y: i32, z: i32) -> bool {
-    x >= 0 && x < 64 && y >= 0 && y < 48 && z >= 0 && z < 64
+    x >= 0 && x < 128 && y >= 0 && y < 48 && z >= 0 && z < 128
 }
 
 pub fn get_block(g: G, x: i32, y: i32, z: i32) -> u8 {
@@ -158,7 +158,7 @@ pub fn is_opaque(blk: u8) -> bool {
 }
 
 pub fn get_light(g: G, x: i32, y: i32, z: i32) -> u8 {
-    if y >= 48 && x >= 0 && x < 64 && z >= 0 && z < 64 {
+    if y >= 48 && x >= 0 && x < 128 && z >= 0 && z < 128 {
         return 240u8
     }
     if !in_bounds(x, y, z) {

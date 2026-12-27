@@ -234,9 +234,9 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
             g.demo_t = g.demo_t + 1
             let t = g.demo_t.to_f32()
             let angle = t * 0.015
-            let radius: f32 = 14.0
-            g.px = 32.0 + std.f32.cos(angle) * radius
-            g.pz = 32.0 + std.f32.sin(angle) * radius
+            let radius: f32 = 26.0
+            g.px = 64.0 + std.f32.cos(angle) * radius
+            g.pz = 64.0 + std.f32.sin(angle) * radius
 
             let bx = std.f32.floor(g.px).to_i32()
             let bz = std.f32.floor(g.pz).to_i32()
@@ -267,8 +267,8 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
             g.hand_swing = 0.0
             g.break_prog = 0
 
-            let to_x = 32.0 - g.px
-            let to_z = 32.0 - g.pz
+            let to_x = 64.0 - g.px
+            let to_z = 64.0 - g.pz
             let look_y = 20.5 + std.f32.sin(t * 0.018) * 1.5
             let to_y = look_y - (g.py + 1.62)
             let horiz = std.f32.sqrt(to_x * to_x + to_z * to_z)
@@ -374,14 +374,14 @@ pub fn step_physics(mut g: G, keys: u32, dyaw: f32, dpitch: f32, slot: u32) {
     let old_px = g.px
     let old_pz = g.pz
 
-    let nx = std.f32.clamp(g.px + g.vx, 0.5, 63.5)
+    let nx = std.f32.clamp(g.px + g.vx, 0.5, 127.5)
     if !aabb_collides(g, nx, g.py, g.pz) {
         g.px = nx
     } else {
         g.vx = 0.0
     }
 
-    let nz = std.f32.clamp(g.pz + g.vz, 0.5, 63.5)
+    let nz = std.f32.clamp(g.pz + g.vz, 0.5, 127.5)
     if !aabb_collides(g, g.px, g.py, nz) {
         g.pz = nz
     } else {

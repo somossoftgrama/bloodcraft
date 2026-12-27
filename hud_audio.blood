@@ -169,64 +169,148 @@ pub fn render_hud(mut g: G) {
     if g.sel_slot < 9 {
         let held_blk = g.hotbar[g.sel_slot]
         if held_blk > 0 && held_blk.to_u32() < BLK_COUNT {
-            let base_x = scr_w - 68
-            let base_y = scr_h - 58
-            let bob_x = (std.f32.cos(g.bob_phase * 0.5) * 4.0).to_i32()
-            let bob_y = (std.f32.sin(g.bob_phase) * 3.5).to_i32()
+            let base_x = scr_w - 56
+            let base_y = scr_h - 50
             let swing_amt = if g.hand_swing > 0.0 {
                 std.f32.clamp(g.hand_swing, 0.0, 1.0)
             } else {
                 0.0
             }
-            let swing_x = -(swing_amt * 20.0).to_i32()
-            let swing_y = (swing_amt * 16.0).to_i32()
-            let ox = base_x + bob_x + swing_x
-            let oy = base_y + bob_y + swing_y
+            let bob_x = std.f32.cos(g.bob_phase * 0.5) * 0.06
+            let bob_y = std.f32.sin(g.bob_phase) * 0.05
+            let yaw = 0.62 - swing_amt * 0.45 + bob_x * 0.35
+            let pitch = 0.42 + swing_amt * 0.55 + bob_y * 0.35
+            let cy = std.f32.cos(yaw)
+            let sy = std.f32.sin(yaw)
+            let cp = std.f32.cos(pitch)
+            let sp = std.f32.sin(pitch)
 
-            let face0_base = held_blk.to_u32() * 3 * 256
-            let face1_base = face0_base + 256
+            // Camera origin in local space: (bob_x, bob_y - swing_amt * 0.12, 2.35)
+            let cam_x = bob_x
+            let cam_y = bob_y - swing_amt * 0.12
+            let cam_z: f32 = 2.35
+            // Pitch around X, then yaw around Y
+            let oy1 = cam_y * cp + cam_z * sp
+            let oz1 = -cam_y * sp + cam_z * cp
+            let ox = cam_x * cy + oz1 * sy
+            let oy = oy1
+            let oz = -cam_x * sy + oz1 * cy
 
-            // Top face (face 0, brighter)
-            let tdy: i32 = 0
-            while tdy < 12 {
-                let ty = ((tdy * 16) / 12).to_u32()
-                let x_off = 8 + (12 - tdy)
-                let tdx: i32 = 0
-                while tdx < 34 {
-                    let tx = ((tdx * 16) / 34).to_u32()
-                    let c = g.tex[face0_base + ty * 16 + tx]
-                    ha_draw_held_px(mut g, ox + x_off + tdx, oy + tdy, c, 256)
-                    tdx = tdx + 1
+            let blk_base = held_blk.to_u32() * 3u32 * 256u32
+            let py: i32 = 0
+            while py < 46 {
+                let ndc_y = 1.0 - ((py.to_f32() + 0.5) / 46.0) * 2.0
+                let px: i32 = 0
+                while px < 46 {
+                    let ndc_x = ((px.to_f32() + 0.5) / 46.0) * 2.0 - 1.0
+                    let rdx0 = ndc_x * 0.46
+                    let rdy0 = ndc_y * 0.46
+                    let rdz0: f32 = -1.0
+
+                    let rdy1 = rdy0 * cp + rdz0 * sp
+                    let rdz1 = -rdy0 * sp + rdz0 * cp
+                    let dx = rdx0 * cy + rdz1 * sy
+                    let dy = rdy1
+                    let dz = -rdx0 * sy + rdz1 * cy
+
+                    // Slab intersection with unit cube [-0.5, 0.5]^3
+                    let hit = true
+                    let tnx: f32 = -1000000.0
+                    let tfx: f32 = 1000000.0
+                    if ha_abs_f32(dx) < 0.00001 {
+                        if ox < -0.5 || ox > 0.5 {
+                            hit = false
+                        }
+                    } else {
+                        let inv_x = 1.0 / dx
+                        let tx1 = (-0.5 - ox) * inv_x
+                        let tx2 = (0.5 - ox) * inv_x
+                        tnx = if tx1 < tx2 { tx1 } else { tx2 }
+                        tfx = if tx1 > tx2 { tx1 } else { tx2 }
+                    }
+
+                    let tny: f32 = -1000000.0
+                    let tfy: f32 = 1000000.0
+                    if hit {
+                        if ha_abs_f32(dy) < 0.00001 {
+                            if oy < -0.5 || oy > 0.5 {
+                                hit = false
+                            }
+                        } else {
+                            let inv_y = 1.0 / dy
+                            let ty1 = (-0.5 - oy) * inv_y
+                            let ty2 = (0.5 - oy) * inv_y
+                            tny = if ty1 < ty2 { ty1 } else { ty2 }
+                            tfy = if ty1 > ty2 { ty1 } else { ty2 }
+                        }
+                    }
+
+                    let tnz: f32 = -1000000.0
+                    let tfz: f32 = 1000000.0
+                    if hit {
+                        if ha_abs_f32(dz) < 0.00001 {
+                            if oz < -0.5 || oz > 0.5 {
+                                hit = false
+                            }
+                        } else {
+                            let inv_z = 1.0 / dz
+                            let tz1 = (-0.5 - oz) * inv_z
+                            let tz2 = (0.5 - oz) * inv_z
+                            tnz = if tz1 < tz2 { tz1 } else { tz2 }
+                            tfz = if tz1 > tz2 { tz1 } else { tz2 }
+                        }
+                    }
+
+                    if hit {
+                        let t_xy_near = if tnx > tny { tnx } else { tny }
+                        let t_enter = if t_xy_near > tnz { t_xy_near } else { tnz }
+                        let t_xy_far = if tfx < tfy { tfx } else { tfy }
+                        let t_exit = if t_xy_far < tfz { t_xy_far } else { tfz }
+
+                        if t_exit >= t_enter && t_exit > 0.0 && t_enter > 0.0 {
+                            let u: f32 = 0.0
+                            let v: f32 = 0.0
+                            let face: u32 = 1u32
+                            let shade_num: u32 = 210u32
+
+                            if tny >= tnx && tny >= tnz {
+                                let hx = ox + dx * t_enter
+                                let hz = oz + dz * t_enter
+                                u = std.f32.clamp(hx + 0.5, 0.0, 0.999)
+                                v = std.f32.clamp(hz + 0.5, 0.0, 0.999)
+                                if dy < 0.0 {
+                                    face = 0u32
+                                    shade_num = 256u32
+                                } else {
+                                    face = 2u32
+                                    shade_num = 140u32
+                                }
+                            } else if tnx >= tnz {
+                                let hy = oy + dy * t_enter
+                                let hz = oz + dz * t_enter
+                                u = std.f32.clamp(hz + 0.5, 0.0, 0.999)
+                                v = std.f32.clamp(0.5 - hy, 0.0, 0.999)
+                                face = 1u32
+                                shade_num = 210u32
+                            } else {
+                                let hx = ox + dx * t_enter
+                                let hy = oy + dy * t_enter
+                                u = std.f32.clamp(hx + 0.5, 0.0, 0.999)
+                                v = std.f32.clamp(0.5 - hy, 0.0, 0.999)
+                                face = 1u32
+                                shade_num = 174u32
+                            }
+
+                            let tx = (u * 16.0).to_u32()
+                            let ty = (v * 16.0).to_u32()
+                            let c = g.tex[blk_base + face * 256u32 + ty * 16u32 + tx]
+                            ha_draw_held_px(mut g, base_x + px, base_y + py, c, shade_num)
+                        }
+                    }
+
+                    px = px + 1
                 }
-                tdy = tdy + 1
-            }
-
-            // Front face (face 1, slightly shaded)
-            let fdy: i32 = 0
-            while fdy < 34 {
-                let ty = ((fdy * 16) / 34).to_u32()
-                let fdx: i32 = 0
-                while fdx < 34 {
-                    let tx = ((fdx * 16) / 34).to_u32()
-                    let c = g.tex[face1_base + ty * 16 + tx]
-                    ha_draw_held_px(mut g, ox + 8 + fdx, oy + 12 + fdy, c, 210)
-                    fdx = fdx + 1
-                }
-                fdy = fdy + 1
-            }
-
-            // Right side face (face 1, deeper shade for 2.5D depth)
-            let rdx: i32 = 0
-            while rdx < 12 {
-                let tx = ((rdx * 16) / 12).to_u32()
-                let rdy: i32 = 0
-                while rdy < 34 {
-                    let ty = ((rdy * 16) / 34).to_u32()
-                    let c = g.tex[face1_base + ty * 16 + tx]
-                    ha_draw_held_px(mut g, ox + 42 + rdx, oy + 12 - rdx + rdy, c, 158)
-                    rdy = rdy + 1
-                }
-                rdx = rdx + 1
+                py = py + 1
             }
         }
     }
