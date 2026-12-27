@@ -1,7 +1,8 @@
 namespace bloodcraft
 
 fn phys_rand(mut g: G) -> u32 {
-    g.seed = g.seed * 1664525 + 1013904223
+    let s = (g.seed.to_u64() * 1664525u64 + 1013904223u64) & 0xffffffffu64
+    g.seed = s.to_u32()
     g.seed
 }
 

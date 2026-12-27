@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
             free(g);
             return 1;
         }
-        uint8_t *rgb = (uint8_t *)malloc(400 * 250 * 3);
+        uint8_t *rgb = (uint8_t *)malloc(320 * 200 * 3);
         if (!rgb) {
             fclose(f);
             free(g);
@@ -63,16 +63,16 @@ int main(int argc, char **argv) {
         const uint8_t *fb = (const uint8_t *)g + OUT_OFF;
         for (int t = 0; t < ticks; t++) {
             tick(g, 0, 0.0f, 0.0f, 0);
-            for (int i = 0; i < 400 * 250; i++) {
+            for (int i = 0; i < 320 * 200; i++) {
                 rgb[i * 3 + 0] = fb[i * 4 + 0];
                 rgb[i * 3 + 1] = fb[i * 4 + 1];
                 rgb[i * 3 + 2] = fb[i * 4 + 2];
             }
-            fwrite(rgb, 1, 400 * 250 * 3, f);
+            fwrite(rgb, 1, 320 * 200 * 3, f);
         }
         free(rgb);
         fclose(f);
-        printf("Dumped %d RGB24 frames (400x250) to %s\n", ticks, dump_path);
+        printf("Dumped %d RGB24 frames (320x200) to %s\n", ticks, dump_path);
     } else if (bench) {
         struct timespec t0, t1;
         clock_gettime(CLOCK_MONOTONIC, &t0);

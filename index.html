@@ -36,7 +36,7 @@
 </style>
 <div id="wrap">
   <div id="stage">
-    <canvas id="cv" width="400" height="250"></canvas>
+    <canvas id="cv" width="320" height="200"></canvas>
     <div id="toast"></div>
   </div>
   <div id="bar">
@@ -79,7 +79,7 @@
 </div>
 
 <script type="module">
-const OUT_OFF=431296,AUD_OFF=831296,WORLD_OFF=38080,PX_OFF=16,SIZE=841376
+const OUT_OFF=431296,AUD_OFF=687296,WORLD_OFF=38080,PX_OFF=16,SIZE=697376
 const PLAYER_BYTES = 64
 const WORLD_BYTES = 196608
 const SAVE_BYTES = 4 + PLAYER_BYTES + WORLD_BYTES
@@ -101,7 +101,7 @@ if (!resp.ok) {
 const wasmBytes = await resp.arrayBuffer()
 const { memory, tick } = (await WebAssembly.instantiate(wasmBytes)).instance.exports
 const G = memory.grow(Math.ceil(SIZE / 65536)) * 65536
-const pic = new ImageData(new Uint8ClampedArray(memory.buffer, G + OUT_OFF, 400 * 250 * 4), 400, 250)
+const pic = new ImageData(new Uint8ClampedArray(memory.buffer, G + OUT_OFF, 320 * 200 * 4), 320, 200)
 const snd = new Float32Array(memory.buffer, G + AUD_OFF, 2520)
 
 // Key bitmask matching types.blood
@@ -369,13 +369,13 @@ function loop(now) {
       src.start(nextAudio)
       nextAudio += 1 / 35
     }
-  }
-  cx.putImageData(pic, 0, 0)
-  fpsFrames += 1
-  if (now - fpsLast >= 500) {
-    fpsEl.textContent = Math.round((fpsFrames * 1000) / (now - fpsLast)) + ' fps'
-    fpsFrames = 0
-    fpsLast = now
+    cx.putImageData(pic, 0, 0)
+    fpsFrames += 1
+    if (now - fpsLast >= 500) {
+      fpsEl.textContent = Math.round((fpsFrames * 1000) / (now - fpsLast)) + ' fps'
+      fpsFrames = 0
+      fpsLast = now
+    }
   }
   requestAnimationFrame(loop)
 }

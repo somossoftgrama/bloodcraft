@@ -523,7 +523,7 @@ test "init_world generates deterministic terrain, shelter, water, caves, and spa
         tex: [0; 9216],
         world: [0; 196608],
         light: [0; 196608],
-        out: [0u8; 400000],
+        out: [0u8; 256000],
         aud: [0.0; 2520],
     }
 
