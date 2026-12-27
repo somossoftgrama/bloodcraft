@@ -115,11 +115,10 @@ const touchEl = document.getElementById('touch')
 const hotbarEl = document.getElementById('hotbar')
 const cv = document.getElementById('cv')
 
-const gl = cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })
-if (!gl) {
-  statusEl.textContent = 'WebGL2 unavailable'
-  throw new Error('WebGL2 not supported')
-}
+const gl =
+  cv.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }) ||
+  cv.getContext('webgl2', { antialias: false, alpha: false }) ||
+  cv.getContext('webgl2')
 
 const resp = await fetch('bloodcraft.wasm')
 if (!resp.ok) {
@@ -130,6 +129,7 @@ const wasmBytes = await resp.arrayBuffer()
 const exports = (await WebAssembly.instantiate(wasmBytes)).instance.exports
 const memory = exports.memory
 const tickSim = exports.tick_sim || exports.tick
+const tickSw = exports.tick
 
 const G = memory.grow(Math.ceil(SIZE / 65536)) * 65536
 const memU8 = new Uint8Array(memory.buffer)
@@ -137,6 +137,49 @@ const memU32 = new Uint32Array(memory.buffer)
 const memI32 = new Int32Array(memory.buffer)
 const memF32 = new Float32Array(memory.buffer)
 const snd = new Float32Array(memory.buffer, G + AUD_OFF, 2520)
+
+function runSoftwareFallback() {
+  cv.width = 320
+  cv.height = 200
+  cv.style.imageRendering = 'pixelated'
+  document.getElementById('crosshair').style.display = 'none'
+  hotbarEl.style.display = 'none'
+  const cx = cv.getContext('2d')
+  const pic = new ImageData(new Uint8ClampedArray(memory.buffer, G + OUT_OFF, 320 * 200 * 4), 320, 200)
+  statusEl.textContent = 'Software 2D (WebGL2 off)'
+  let prev = performance.now(), owed = 0, frames = 0, last = prev
+  function swLoop(now) {
+    const dt = Math.min(now - prev, 50)
+    owed = Math.min(owed + dt * 0.035, 1.5)
+    prev = now
+    if (owed >= 1) {
+      owed = Math.max(0, owed - 1)
+      let keys = tap
+      if (demoPulse) { keys |= 2048; demoPulse = 0 }
+      for (const v of down.values()) keys |= v
+      for (const v of touchMasks.values()) keys |= v
+      tickSw(G, keys, dyaw, dpitch, pendingSlot)
+      tap = 0; dyaw = 0; dpitch = 0; pendingSlot = 0
+      if (ac.state === 'running') {
+        const buf = ac.createBuffer(2, 1260, 44100)
+        const l = buf.getChannelData(0), r = buf.getChannelData(1)
+        for (let i = 0; i < 1260; i++) { l[i] = snd[i * 2]; r[i] = snd[i * 2 + 1] }
+        const t = ac.currentTime
+        if (nextAudio < t + 0.01 || nextAudio > t + 0.25) nextAudio = t + 0.06
+        const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination); src.start(nextAudio)
+        nextAudio += 1 / 35
+      }
+      cx.putImageData(pic, 0, 0)
+      frames += 1
+      if (now - last >= 500) {
+        fpsEl.textContent = Math.round((frames * 1000) / (now - last)) + ' fps'
+        frames = 0; last = now
+      }
+    }
+    requestAnimationFrame(swLoop)
+  }
+  requestAnimationFrame(swLoop)
+}
 
 // Field indices in G
 const I_TICK_COUNT = (G + 4) >> 2
@@ -165,6 +208,9 @@ const I_TEX = (G + TEX_OFF) >> 2
 const I_MESH_OP = (G + MESH_OP_OFF) >> 2
 const I_MESH_WA = (G + MESH_WA_OFF) >> 2
 
+if (!gl) {
+  runSoftwareFallback()
+} else {
 // --- WebGL2 helpers ---
 function compileShader(type, src) {
   const s = gl.createShader(type)
@@ -1292,4 +1338,5 @@ function loop(now) {
 }
 
 requestAnimationFrame(loop)
+}
 </script>
